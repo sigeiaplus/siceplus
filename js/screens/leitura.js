@@ -141,12 +141,33 @@ export default function leitura(params) {
       <div class="cf-alvo" data-cf-alvo>
         <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span><!-- só no passo do QR; no cartão o CSS os esconde -->
       </div>
-      <div class="cf-status" data-cf-status></div>
-      <button class="cf-refazer" type="button" data-cf-refazer hidden>${icon('camera', 16)} Refazer</button>
-      <div class="cf-aviso" data-cf-aviso hidden></div>
-      <div class="cf-escolha" data-cf-escolha hidden></div>
-      <div class="cf-caderno" data-cf-caderno hidden></div>
       <div class="cf-zoom" data-cf-zoom hidden role="group" aria-label="Zoom da câmera"></div>
+      <!-- Avisos flutuam num bloco próprio, perto dos botões: aparecer ou sumir NÃO mexe na moldura. -->
+      <div class="cf-pilha">
+        <div class="cf-status" data-cf-status></div>
+        <div class="cf-aviso" data-cf-aviso hidden></div>
+        <div class="cf-escolha" data-cf-escolha hidden></div>
+        <div class="cf-caderno" data-cf-caderno hidden></div>
+      </div>
+      <!-- Erro: trava a câmera e pede UMA ação, grande. -->
+      <div class="cf-erro" data-cf-erro hidden role="alertdialog" aria-live="assertive">
+        <div class="cfe-card">
+          <p class="cfe-msg" data-cf-erro-msg></p>
+          <button class="cf-refazer" type="button" data-cf-refazer>${icon('camera', 26)} REPETIR</button>
+          <button class="cfe-sec" type="button" data-cf-erro-arquivo>Enviar foto</button>
+        </div>
+      </div>
+      <!-- Digitar só o código do caderno (sem letra de caderno) -->
+      <div class="cf-codigo" data-cf-codigo hidden role="dialog" aria-label="Digitar o código do caderno">
+        <div class="cfk-card">
+          <label class="cfk-rotulo" for="cf-codigo-input">Código do caderno</label>
+          <input id="cf-codigo-input" class="cfk-input" data-cf-codigo-input type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Digite o código" />
+          <div class="cfk-acoes">
+            <button type="button" class="cf-sec escuro" data-cf-codigo-cancelar>Cancelar</button>
+            <button type="button" class="cf-sec forte" data-cf-codigo-ok>Confirmar</button>
+          </div>
+        </div>
+      </div>
       <div class="cf-baixo">
         <button class="cf-sec" type="button" data-cf-arquivo>Enviar foto</button>
         <button class="cf-obturador" type="button" data-cf-tirar disabled aria-label="Tirar foto"><span></span></button>
@@ -173,8 +194,10 @@ export default function leitura(params) {
     aviso: null, erro: null, escolha: null, escolhaCartao: null, timer: null, camInfo: null,
     zoom: 1,               // recorte no centro: 1x é exatamente o que aparece na tela
     caderno: null,         // { av, cartao } aguardando a confirmação do professor
+    digitando: false,      // painel "Digitar código do caderno" aberto
   };
 
+  const congeloCanvas = document.createElement('canvas');
   const quadroCanvas = document.createElement('canvas');
   const quadroCtx = quadroCanvas.getContext('2d', { willReadFrequently: true });
 
@@ -308,10 +331,13 @@ export default function leitura(params) {
 
     const barraEl = $cf('.cf-baixo');
     // Só entra o que está realmente visível: um card escondido não pode encolher a moldura.
-    const topoPilha = ['.cf-instr', '[data-cf-status]', '[data-cf-zoom]', '[data-cf-aviso]', '[data-cf-caderno]', '[data-cf-escolha]']
+    const topoPilha = ['.cf-instr', '[data-cf-zoom]']   // avisos/erros flutuam: nunca mexem na moldura
       .map((s) => $cf(s))
-      .filter((e) => e && !e.hidden && e.getClientRects().length)
+      .filter((e) => e && !e.hidden && e.getClientRects().length && getComputedStyle(e).position !== 'absolute')   // flutuantes (tela deitada) não empurram a moldura
       .reduce((m, e) => Math.max(m, e.getBoundingClientRect().bottom), 0);
+
+    const lateral = getComputedStyle(barraEl).position === 'absolute';
+    cf.style.setProperty('--cf-base', (lateral ? 12 : Math.max(12, Math.round(area.bottom - barraEl.getBoundingClientRect().top + 10))) + 'px');
 
     const m = calcularMoldura({
       area,
@@ -376,7 +402,7 @@ export default function leitura(params) {
       qr, ov.marc, ov.ocupacao == null ? null : Math.round(ov.ocupacao * 10),
       ov.processando, ov.capturando, !!ov.cv, ov.cvErro, ov.camErro, ov.erro, ov.aviso,
       ov.escolha ? ov.escolha.map((a) => a.id) : null,
-      ov.zoom, deitado, ov.caderno ? [ov.caderno.av?.id, ov.caderno.cartao?.caderno] : null,
+      ov.digitando, ov.zoom, deitado, ov.caderno ? [ov.caderno.av?.id, ov.caderno.cartao?.caderno] : null,
     ]);
     if (assinatura === overlayAssinatura) return;
     overlayAssinatura = assinatura;
@@ -392,17 +418,17 @@ export default function leitura(params) {
         : 'Os 4 cantos dentro da moldura. Toque no botão para fotografar.');
     $cf('[data-cf-alvo]').className = 'cf-alvo ' + (qr ? 'qr' : 'cartao');
     ajustarAlvoDepois();
-    // Passo do QR: o caderno só é identificado pela leitura do QR Code (sem digitar código).
+    // Passo do QR: leitura automática (sem obturador) e opção de digitar só o código do caderno.
     const bm = $cf('[data-cf-manual]');
-    bm.textContent = 'Lançar manualmente';
-    bm.style.visibility = qr ? 'hidden' : 'visible';
-    bm.disabled = qr;
-    bm.tabIndex = qr ? -1 : 0;
+    bm.textContent = qr ? 'Digitar código' : 'Lançar manualmente';
+    const ob = $cf('[data-cf-tirar]');
+    ob.style.visibility = qr ? 'hidden' : 'visible';
+    ob.tabIndex = qr ? -1 : 0;
 
     let status = '', cls = '';
     if (ov.erro || confirma) { status = ''; }
     else if (ov.processando) { status = ov.cv ? 'Lendo o cartão…' : 'Carregando o leitor óptico…'; cls = 'busy'; }
-    else if (ov.camErro) { status = ov.camErro; cls = 'err'; }
+    else if (ov.camErro) { status = ''; }   // a mensagem fica na camada de erro
     else if (ov.cvErro) { status = 'Não foi possível carregar o leitor óptico.'; cls = 'err'; }
     else if (qr) {
       const procurando = ov.cv || typeof BarcodeDetector !== 'undefined';
@@ -416,13 +442,16 @@ export default function leitura(params) {
     s.hidden = !status;
 
     const av = $cf('[data-cf-aviso]');
-    const msg = ov.erro || ov.aviso;
+    const msg = ov.erro ? null : ov.aviso;   // erro tem camada própria
     av.hidden = !msg;
-    av.className = 'cf-aviso ' + (ov.erro ? 'err' : 'warn');
+    av.className = 'cf-aviso warn';
     av.innerHTML = msg ? `<span>${esc(msg)}</span>` : '';
 
-    // Refazer: aparece quando há algo a refazer (leitura que falhou ou câmera que não abriu).
-    $cf('[data-cf-refazer]').hidden = !(ov.erro || ov.camErro) || ov.processando;
+    // Erro (leitura que falhou ou câmera que não abriu): trava a câmera e mostra o botão REPETIR.
+    const msgErro = !ov.processando ? (ov.erro || ov.camErro) : null;
+    $cf('[data-cf-erro]').hidden = !msgErro;
+    $cf('[data-cf-erro-msg]').textContent = msgErro || '';
+    $cf('[data-cf-codigo]').hidden = !ov.digitando;
     // Voltar/Fechar ficam travados enquanto o cartão é processado (evita resultado chegando numa tela que já mudou).
     $cf('[data-cf-voltar]').disabled = ov.processando;
     // No passo do cartão a seta é a troca de caderno (volta a pedir o QR).
@@ -495,7 +524,7 @@ export default function leitura(params) {
     // Captura livre: não depende de detectar marcadores, QR, cartão nem de o leitor óptico já ter carregado.
     // Só fica indisponível enquanto a câmera não funciona, durante a própria captura/leitura
     // (evita foto duplicada) ou quando há uma pergunta aberta (escolha de avaliação / confirmação do caderno).
-    tirar.disabled = !!ov.camErro || ov.capturando || ov.processando || !!ov.escolha || !!ov.caderno;
+    tirar.disabled = !!ov.camErro || !!ov.erro || ov.digitando || ov.capturando || ov.processando || !!ov.escolha || !!ov.caderno;
   }
 
   /** Aplica o zoom na prévia: 2x mostra exatamente o dobro do que o 1x mostrava. */
@@ -523,12 +552,16 @@ export default function leitura(params) {
 
   /* ---- passo 1: QR do caderno ---- */
 
-  function tratarQR(texto) {
+  function tratarQR(texto, { manual = false } = {}) {
+    const que = manual ? 'código' : 'QR';
     const d = decidirQR(texto, {
       avaliacoesDaTurma: avaliacoesDaTurma(),
       fixa: st.avaliacaoFixa && st.avaliacaoId ? avaliacao() : null,
     });
-    if (d.tipo === 'vazio') return false;
+    if (d.tipo === 'vazio') {
+      if (manual) avisoTemporario('Digite o código do caderno.');
+      return false;
+    }
     // Prazo de correção encerrado: proibido assim que o QR é lido. Para a leitura (ov.erro trava o ciclo)
     // e nada é fotografado nem salvo; o professor sai por "Voltar".
     if (d.tipo === 'vencida') {
@@ -538,11 +571,11 @@ export default function leitura(params) {
       return false;
     }
     if (d.tipo === 'outra') {
-      avisoTemporario(`Este QR é de outra avaliação ("${d.lido}"). Esperado: "${d.esperado}" (${d.avaliacao?.titulo || ''}).`);
+      avisoTemporario(`Este ${que} é de outra avaliação ("${d.lido}"). Esperado: "${d.esperado}" (${d.avaliacao?.titulo || ''}).`);
       return false;
     }
     if (d.tipo === 'nenhuma') {
-      avisoTemporario(`O QR "${d.lido}" não pertence a nenhuma avaliação desta turma.`);
+      avisoTemporario(`O ${que} "${d.lido}" não pertence a nenhuma avaliação desta turma.`);
       return false;
     }
     if (d.tipo === 'escolha') {
@@ -590,6 +623,7 @@ export default function leitura(params) {
       questoes: av.questoes.map((q) => ({ numero: q.numero, anulada: !!q.anulada })),
       numAlternativas: av.layout?.num_alternativas || 5,
       codigoEsperado: codigoDe(av),
+      qrJaLido: !!st.qrLido,   // passo 1 já identificou o caderno: não procura o QR na foto inteira
       params: carregarParametros(),
     };
   }
@@ -613,7 +647,15 @@ export default function leitura(params) {
    */
   async function processarFotoCartao(imagem) {
     // congela a imagem na tela enquanto processa
-    try { $cf('[data-cf-img]').src = imagem.canvas.toDataURL('image/jpeg', 0.7); $cf('[data-cf-img]').hidden = false; } catch (_) { /* só visual */ }
+    // Só visual: miniatura de ~1100 px (codificar JPEG do quadro inteiro custava centenas de ms).
+    try {
+      const k = Math.min(1, 1100 / Math.max(imagem.canvas.width, imagem.canvas.height));
+      congeloCanvas.width = Math.max(1, Math.round(imagem.canvas.width * k));
+      congeloCanvas.height = Math.max(1, Math.round(imagem.canvas.height * k));
+      congeloCanvas.getContext('2d').drawImage(imagem.canvas, 0, 0, congeloCanvas.width, congeloCanvas.height);
+      $cf('[data-cf-img]').src = congeloCanvas.toDataURL('image/jpeg', 0.6);
+      $cf('[data-cf-img]').hidden = false;
+    } catch (_) { /* só visual */ }
     ov.processando = true;
     atualizarOverlay();
     const pronto = await aguardarLeitor();
@@ -714,7 +756,7 @@ export default function leitura(params) {
   }
 
   async function tirarFoto() {
-    if (ov.capturando || ov.processando || ov.escolha || ov.caderno || ov.camErro) return;   // evita foto duplicada
+    if (ov.capturando || ov.processando || ov.escolha || ov.caderno || ov.camErro || ov.erro || ov.digitando) return;   // evita foto duplicada
     ov.capturando = true;
     if (ov.erro) { ov.erro = null; mostrarPreviaAoVivo(); }   // nova tentativa depois de uma falha
     atualizarOverlay();
@@ -758,7 +800,7 @@ export default function leitura(params) {
   async function analisarQuadro() {
     if (document.hidden || !video.videoWidth) return;
     if (ov.passo === 'qr') {
-      if (ov.escolha || ov.erro || ov.caderno) return;
+      if (ov.escolha || ov.erro || ov.caderno || ov.digitando) return;
       const q = quadroDoVideo(720);
       if (!q) return;
       const t = await lerQR(ov.cv, q, q.canvas, { rapido: true });
@@ -772,7 +814,7 @@ export default function leitura(params) {
     ov.timer = null;
     if (!ov.aberto) return;
     if (document.hidden) { ov.timer = setTimeout(ciclo, 1000); return; }   // aba em segundo plano: não gasta CPU
-    if (ov.passo === 'qr' && (ov.cv || typeof BarcodeDetector !== 'undefined') && !ov.processando && !ov.capturando && !ov.erro && !ov.ocupado && video.videoWidth) {
+    if (ov.passo === 'qr' && (ov.cv || typeof BarcodeDetector !== 'undefined') && !ov.processando && !ov.capturando && !ov.erro && !ov.digitando && !ov.ocupado && video.videoWidth) {
       ov.ocupado = true;
       try { await analisarQuadro(); } catch (e) { console.warn('[SIGEIA AVALIAÇÕES] leitura ao vivo:', e); } finally { ov.ocupado = false; }
     }
@@ -821,7 +863,7 @@ export default function leitura(params) {
     ov.aberto = true;
     ov.passo = st.qrLido && st.avaliacaoId ? 'cartao' : 'qr';
     ov.marc = 0; ov.ocupacao = null; ov.aviso = null; ov.erro = null; ov.escolha = null; ov.processando = false;
-    ov.caderno = null; ov.escolhaCartao = null; ov.zoom = 1;
+    ov.caderno = null; ov.escolhaCartao = null; ov.zoom = 1; ov.digitando = false;
     atualizarZoomPrevia();
     $cf('[data-cf-aluno]').textContent = aluno.nome_completo || '';
     $cf('[data-cf-turma]').textContent = store.turma(st.turmaId)?.nome || '';
@@ -849,6 +891,7 @@ export default function leitura(params) {
 
   function fecharOverlay() {
     ov.aberto = false;
+    ov.digitando = false;
     ov.caderno = null;
     ov.escolhaCartao = null;
     clearTimeout(ov.timer);
@@ -911,6 +954,41 @@ export default function leitura(params) {
   });
 
   $cf('[data-cf-arquivo]').addEventListener('click', () => fileInput.click());
+  $cf('[data-cf-erro-arquivo]').addEventListener('click', () => {
+    if (ov.processando) return;
+    ov.erro = null; ov.aviso = null; ov.camErro = ov.camErro && !stream ? ov.camErro : null;
+    $cf('[data-cf-img]').hidden = true;
+    video.hidden = false;
+    atualizarOverlay();
+    fileInput.click();
+  });
+
+  /* ---- digitar só o código do caderno (alternativa ao QR) ---- */
+  const campoCodigo = $cf('[data-cf-codigo-input]');
+  function abrirCodigo() {
+    if (ov.processando || ov.capturando || ov.caderno || ov.escolha || ov.erro) return;
+    ov.digitando = true;
+    campoCodigo.value = '';
+    atualizarOverlay();
+    setTimeout(() => { try { campoCodigo.focus(); } catch (_) { /* ok */ } }, 60);
+  }
+  function fecharCodigo() {
+    ov.digitando = false;
+    campoCodigo.blur();
+    atualizarOverlay();
+  }
+  function confirmarCodigo() {
+    const codigo = campoCodigo.value.trim();
+    if (!codigo) { avisoTemporario('Digite o código do caderno.'); return; }
+    fecharCodigo();
+    tratarQR(codigo, { manual: true });   // mesmo caminho do QR: valida turma, prazo e confirma o caderno
+  }
+  $cf('[data-cf-codigo-ok]').addEventListener('click', confirmarCodigo);
+  $cf('[data-cf-codigo-cancelar]').addEventListener('click', fecharCodigo);
+  campoCodigo.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); confirmarCodigo(); }
+    else if (e.key === 'Escape') { e.preventDefault(); fecharCodigo(); }
+  });
 
   fileInput.addEventListener('change', async (ev) => {
     const arquivo = ev.target.files && ev.target.files[0];
@@ -944,7 +1022,7 @@ export default function leitura(params) {
   });
 
   $cf('[data-cf-manual]').addEventListener('click', () => {
-    if (ov.passo === 'qr') return;   // sem digitação de código no passo do QR
+    if (ov.passo === 'qr') { abrirCodigo(); return; }   // passo do QR: digitar só o código do caderno
     // Lançamento manual: sem foto, o professor marca tudo.
     fecharOverlay();
     iniciarManual();

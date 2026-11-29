@@ -273,13 +273,11 @@ body.cam-open { overflow: hidden; overscroll-behavior: none; }
   -webkit-user-select: none; user-select: none;
 }
 .cam-full[hidden] { display: none; }
-/* A prévia mostra o quadro INTEIRO da câmera (o mesmo que a foto captura).
-   Com object-fit: cover o celular em pé recortava as laterais e o cartão parecia
-   ampliado (~2x), sem dar para enquadrar os 4 cantos. */
-.cam-full video, .cam-full > img {
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
-  background: #000;
-}
+/* A prévia preenche a tela inteira (sem faixas pretas). O excedente é recortado só na
+   TELA: a foto continua saindo com o sensor inteiro. A moldura é medida sobre a tela. */
+.cam-full video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+/* A foto capturada (revisão) continua inteira, sem recorte. */
+.cam-full > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
 .cam-full > img[hidden], .cam-full video[hidden] { display: none; }
 .cam-full .cf-top, .cam-full .cf-instr, .cam-full .cf-baixo, .cam-full .cf-status,
 .cam-full .cf-aviso, .cam-full .cf-escolha, .cam-full .cf-manual, .cam-full .cf-refazer,
@@ -315,7 +313,7 @@ body.cam-open { overflow: hidden; overscroll-behavior: none; }
 .cf-alvo { position: absolute; z-index: 2; pointer-events: none; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: min(86vw, 58dvh * 1.378); aspect-ratio: 186 / 135; }
 .cf-alvo.qr { width: min(62vw, 300px); aspect-ratio: 1; }
-.cf-alvo .c { position: absolute; width: 28px; height: 28px; border: 4px solid var(--y-500); transition: border-color .15s; }
+.cf-alvo .c { position: absolute; width: 28px; height: 28px; border: 4px solid var(--y-500); transition: border-color .15s; filter: drop-shadow(0 0 2px rgba(0,0,0,.8)); }
 .cf-alvo.ok .c { border-color: #2BD46B; }
 .cf-alvo .tl { top: 0; left: 0; border-right: 0; border-bottom: 0; border-radius: 8px 0 0 0; }
 .cf-alvo .tr { top: 0; right: 0; border-left: 0; border-bottom: 0; border-radius: 0 8px 0 0; }
@@ -325,7 +323,11 @@ body.cam-open { overflow: hidden; overscroll-behavior: none; }
 /* No cartão a captura é livre (os 4 marcadores só são procurados DEPOIS da foto):
    nada de cantos, pontos ou caixas sobre os quadrados. Fica só um contorno discreto
    para o professor posicionar o cartão. */
-.cf-alvo.cartao { outline: 1px dashed rgba(255,255,255,.28); outline-offset: 6px; border-radius: 2px; }
+.cf-alvo.cartao {
+  box-sizing: border-box; border: 2px dashed rgba(255,255,255,.95); border-radius: 4px;
+  /* filete escuro dos dois lados: a linha aparece em fundo claro e escuro */
+  box-shadow: 0 0 0 1px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.6);
+}
 .cf-alvo.cartao .c { display: none; }
 
 .cf-status, .cf-aviso, .cf-escolha, .cf-manual {
@@ -401,6 +403,58 @@ body.cam-open { overflow: hidden; overscroll-behavior: none; }
 }
 .cf-refazer[hidden] { display: none; }
 
+/* ---- Avisos flutuantes (não mexem na moldura) ---- */
+.cf-pilha {
+  position: absolute; z-index: 3; left: 0; right: 0; bottom: var(--cf-base, 170px);
+  display: flex; flex-direction: column; align-items: stretch; pointer-events: none;
+}
+.cf-pilha > * { pointer-events: auto; }
+.cf-pilha > [hidden] { display: none; }
+
+/* ---- Erro: trava a câmera; botão REPETIR enorme ---- */
+.cf-erro {
+  position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(0,0,0,.78);
+}
+.cf-erro[hidden] { display: none; }
+.cam-full .cf-top { z-index: 7; }   /* Voltar e Fechar continuam acessíveis com o erro aberto */
+.cfe-card {
+  width: min(100%, 520px); max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 14px;
+  padding: 20px 18px; border-radius: 18px; background: #fff; color: #14181D; text-align: center;
+}
+.cfe-msg { margin: 0; font-size: 15px; line-height: 1.4; font-weight: 600; color: var(--err, #B3261E); }
+.cfe-card .cf-refazer {
+  align-self: stretch; margin: 0; min-height: 84px; justify-content: center; gap: 12px;
+  border-radius: 18px; background: var(--y-500); color: var(--y-ink); box-shadow: none;
+  font-size: 26px; font-weight: 800; letter-spacing: .04em;
+}
+.cfe-card .cf-refazer:active { transform: scale(.98); }
+.cfe-sec {
+  align-self: center; min-height: 44px; padding: 0 18px; border: 0; background: transparent;
+  color: #4A525C; font: inherit; font-size: 14px; font-weight: 650; text-decoration: underline; cursor: pointer;
+}
+
+/* ---- Digitar o código do caderno ---- */
+.cf-codigo {
+  position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-start; justify-content: center;
+  padding: calc(76px + env(safe-area-inset-top, 0px)) 16px 16px; background: rgba(0,0,0,.72);
+}
+.cf-codigo[hidden] { display: none; }
+.cfk-card {
+  width: min(100%, 420px); display: flex; flex-direction: column; gap: 12px;
+  padding: 18px; border-radius: 18px; background: #fff; color: #14181D;
+}
+.cfk-rotulo { font-size: 14px; font-weight: 700; }
+.cfk-input {
+  width: 100%; box-sizing: border-box; min-height: 56px; padding: 0 14px;
+  border: 2px solid #C9CED6; border-radius: 12px; background: #fff; color: #14181D;
+  font: inherit; font-size: 20px; font-weight: 650; letter-spacing: .04em;
+}
+.cfk-input:focus { outline: none; border-color: var(--y-500); box-shadow: 0 0 0 3px rgba(242,183,5,.35); }
+.cfk-acoes { display: flex; gap: 10px; }
+.cfk-acoes .cf-sec { flex: 1 1 0; min-height: 50px; font-size: 15px; }
+
+
 /* Celular deitado (horizontal): o obturador e os botões vão para a lateral direita, como na câmera nativa,
    e a imagem ocupa o resto da tela. Instruções ficam compactas para não cobrir o cartão. */
 @media (orientation: landscape) and (max-height: 540px) {
@@ -414,9 +468,17 @@ body.cam-open { overflow: hidden; overscroll-behavior: none; }
   .cam-full .cf-status, .cam-full .cf-aviso, .cam-full .cf-escolha, .cam-full .cf-manual, .cam-full .cf-caderno {
     margin: 6px calc(124px + env(safe-area-inset-right, 0px)) 0 calc(14px + env(safe-area-inset-left, 0px)); padding: 7px 12px; font-size: 13px;
   }
-  .cam-full .cf-zoom { margin: 6px calc(124px + env(safe-area-inset-right, 0px)) 0 14px; }
+  /* Zoom e status flutuam nas laterais para liberar o centro: a moldura fica centrada na tela. */
+  .cam-full .cf-zoom {
+    position: absolute; z-index: 3; left: calc(14px + env(safe-area-inset-left, 0px)); top: 50%; transform: translateY(-50%);
+    margin: 0; flex-direction: column;
+  }
   .cf-zoom-btn { min-height: 32px; min-width: 44px; font-size: 12.5px; }
-  .cam-full .cf-refazer { margin: 6px calc(124px + env(safe-area-inset-right, 0px)) 0 14px; }
+  .cf-pilha { left: calc(14px + env(safe-area-inset-left, 0px)); right: calc(124px + env(safe-area-inset-right, 0px)); }
+  .cam-full .cf-pilha > * { margin-left: 0; margin-right: 0; }
+  .cf-erro { padding-right: calc(124px + env(safe-area-inset-right, 0px)); }
+  .cf-codigo { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
+  .cfe-card .cf-refazer { min-height: 72px; font-size: 24px; }
   .cam-full .cf-baixo {
     position: absolute; top: 0; right: 0; bottom: 0; margin: 0;
     width: calc(112px + env(safe-area-inset-right, 0px));
