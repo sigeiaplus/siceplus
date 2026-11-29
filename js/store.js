@@ -81,11 +81,6 @@ export const VALIDADE_SESSAO_MS = 14 * 24 * 60 * 60 * 1000;
 const LIMITE_NUVEM_MS = 20000;
 // Ao salvar um resultado, espera a nuvem no máximo isto; depois segue (o envio continua em segundo plano).
 const ESPERA_MAX_SALVAR_MS = 15000;
-// Na correção de cartões a tela NÃO espera a nuvem: só este instante, para o caso de a nuvem
-// responder rápido (confirmado) ou recusar na hora (resultado duplicado). Passando disso, o
-// resultado já está salvo no aparelho e o envio segue em segundo plano — o professor vai para
-// o próximo aluno sem ficar parado esperando rede.
-const ESPERA_CURTA_SALVAR_MS = 1200;
 
 function comLimite(promessa, ms) {
   let t;
@@ -1105,9 +1100,8 @@ export async function salvarResultado({
   aplicarNaMemoria({ ...local, sync: 'pendente' });
   await atualizarEstadoDaFila();
 
-  // 3) Tenta enviar agora (sem internet, não faz nada) e espera só um instante: rede boa devolve
-  // o resultado já confirmado; rede lenta não segura a tela. O envio continua em segundo plano.
-  await esperarNoMaximo(sincronizarFila(), ESPERA_CURTA_SALVAR_MS);
+  // 3) Tenta enviar agora (sem internet, não faz nada). Não deixa a tela esperando uma rede lenta.
+  await esperarNoMaximo(sincronizarFila(), ESPERA_MAX_SALVAR_MS);
   const atual = (await filaSync.listar(usuarioId)).find((i) => i.seq === item.seq);
 
   if (atual?.status === 'sincronizado') {
@@ -1475,7 +1469,7 @@ export async function definirParticipacao({ avaliacao: av, aplicacao: apl, aluno
 
   aplicarNaMemoria({ ...local, sync: 'pendente' });
   await atualizarEstadoDaFila();
-  await esperarNoMaximo(sincronizarFila(), ESPERA_CURTA_SALVAR_MS);
+  await esperarNoMaximo(sincronizarFila(), ESPERA_MAX_SALVAR_MS);
   const atualItem = (await filaSync.listar(usuarioId)).find((i) => i.seq === item.seq);
 
   if (atualItem?.status === 'erro' && atualItem.permanente) {
@@ -1809,11 +1803,54 @@ function agendarNovaTentativa(r) {
   }
 }
 
+/* ---------------- Modo de envio (Configurações) ----------------
+   Puxar dados da nuvem é sempre automático. O que o usuário escolhe é QUANDO enviar:
+   - manual: só ao tocar em "Sincronizar agora" (padrão);
+   - segundo_plano: sozinho, mas só quando o app não está na tela (minimizado ou em outra aba);
+   - primeiro_plano: sozinho, com o app aberto (ao abrir, ao salvar, ao voltar a internet).
+   A escolha vale para este aparelho. Gravar no aparelho (fila) nunca depende do modo. */
+
+export const MODOS_ENVIO = ['segundo_plano', 'manual', 'primeiro_plano'];
+const CHAVE_MODO_ENVIO = 'sicep.modo-envio';
+let modoEnvio = 'manual';
+try {
+  const salvo = localStorage.getItem(CHAVE_MODO_ENVIO);
+  if (MODOS_ENVIO.includes(salvo)) modoEnvio = salvo;
+} catch (e) { /* sem armazenamento: fica no padrão (manual) */ }
+
+export function modoDeEnvio() { return modoEnvio; }
+
+export function definirModoDeEnvio(modo) {
+  if (!MODOS_ENVIO.includes(modo)) return modoEnvio;
+  modoEnvio = modo;
+  try { localStorage.setItem(CHAVE_MODO_ENVIO, modo); } catch (e) { /* ignora */ }
+  notificarFila();
+  if (modo === 'primeiro_plano') sincronizarFila();
+  return modoEnvio;
+}
+
+function envioAutomaticoPermitido() {
+  if (modoEnvio === 'primeiro_plano') return true;
+  if (modoEnvio === 'segundo_plano') return typeof document !== 'undefined' && document.hidden;
+  return false;
+}
+
 /**
- * Envia a fila ao Supabase (uma sincronização por vez, na ordem). Sem internet não faz nada.
- * Chamada ao abrir o app, no evento `online`, ao salvar um resultado e pelo botão "Tentar agora".
+ * Envio AUTOMÁTICO da fila: respeita o modo escolhido (no manual nunca envia sozinho).
+ * Chamada ao abrir o app, no evento `online`, ao salvar e nas novas tentativas.
  */
 export async function sincronizarFila() {
+  if (!envioAutomaticoPermitido()) return null;
+  return executarSincronizacao();
+}
+
+/** Envio pedido pelo usuário (botão "Sincronizar agora"): ignora o modo. */
+export function sincronizarAgora() { return tentarSincronizarAgora(); }
+
+/**
+ * Envia a fila ao Supabase (uma sincronização por vez, na ordem). Sem internet não faz nada.
+ */
+async function executarSincronizacao() {
   const uid = db.sessao?.usuario_id;
   if (uid == null || estado !== 'pronto') return null;
   sincronizando = true;
@@ -1835,9 +1872,9 @@ export async function tentarSincronizarAgora() {
   if (uid == null) return null;
   await filaSync.liberarParaNovaTentativa(uid);
   await atualizarEstadoDaFila();
-  let r = await sincronizarFila();
+  let r = await executarSincronizacao();
   // Se já havia uma sincronização em curso, ela pode ter terminado antes de ver os itens liberados.
-  if (r && (await filaSync.contar(uid)).pendente) r = await sincronizarFila();
+  if (r && (await filaSync.contar(uid)).pendente) r = await executarSincronizacao();
   return r;
 }
 
@@ -1849,6 +1886,8 @@ export function ativarSincronizacao() {
     sincronizacaoAtiva = true;
     window.addEventListener('online', () => { falhasSeguidas = 0; notificarFila(); sincronizarFila(); });
     window.addEventListener('offline', () => notificarFila());
+    // Modo "segundo plano": ao sair da tela (minimizar, trocar de app ou de aba) envia o que ficou na fila.
+    document.addEventListener('visibilitychange', () => { if (document.hidden) sincronizarFila(); });
     filaSync.aoMudar(() => { atualizarEstadoDaFila(); }); // mudanças feitas por outra aba
   }
   return sincronizarFila();

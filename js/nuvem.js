@@ -88,6 +88,22 @@ export async function resolverProfessor(usuario) {
   return null;
 }
 
+/**
+ * CPF do professor para EXIBIÇÃO: busca na hora, mascara e descarta o número completo.
+ * (O app nunca guarda CPF no aparelho.) Devolve `***.456.789-**` ou null se indisponível.
+ */
+export async function cpfMascarado(professorId) {
+  if (!professorId) return null;
+  try {
+    const linhas = await api(`professores?id=eq.${encodeURIComponent(professorId)}&select=cpf&limit=1`) || [];
+    const d = String(linhas[0]?.cpf || '').replace(/\D/g, '');
+    if (d.length !== 11) return null;
+    return `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**`;
+  } catch (e) {
+    return null;
+  }
+}
+
 /* ---------------- Sessão do SIGEIA+/SIDED+ ---------------- */
 
 export function sessaoRemota() {

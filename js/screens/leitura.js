@@ -184,6 +184,7 @@ export default function leitura(params) {
     if (!w || !h) return null;
     // Zoom digital: recorta o centro do quadro — a foto passa a ser exatamente o que se vê.
     const z = ov.zoom > 1 ? Number(ov.zoom) : 1;
+    console.info('[zoom] recorte', { ovZoom: ov.zoom, z, w, h });   // DIAGNÓSTICO (remover depois)
     const sw = Math.round(w / z), sh = Math.round(h / z);
     const sx = Math.round((w - sw) / 2), sy = Math.round((h - sh) / 2);
     const k = Math.min(1, maxLado / Math.max(sw, sh));
@@ -687,6 +688,7 @@ export default function leitura(params) {
    * subindo a câmera só durante a captura e voltando para a pré-visualização.
    */
   async function capturarFotoFinal() {
+    console.info('[captura] zoom', ov.zoom, 'imageCapture', typeof globalThis.ImageCapture);   // DIAGNÓSTICO (remover depois)
     if (!stream) return quadroDoVideo(MAX_LADO_FOTO);
     const track = stream.getVideoTracks()[0];
     // Sem zoom o ImageCapture entrega o sensor inteiro direto (mais nítido e mais rápido).
