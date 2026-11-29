@@ -26,7 +26,7 @@ export const RESOLUCAO_ALVO = { largura: 4096, altura: 3072 };
  * Resolução da PRÉ-VISUALIZAÇÃO. O vídeo roda nesse tamanho (fluido) e a foto
  * final é tirada na resolução máxima da câmera (ver prepararCaptura / fotoEmAlta).
  */
-export const LARGURA_PREVIAO = 1440;
+export const LARGURA_PREVIAO = 1920;
 
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
@@ -319,20 +319,22 @@ export async function abrirCameraPrincipal(md) {
 }
 
 /**
- * Tamanho da PRÉ-VISUALIZAÇÃO: maior lado com LARGURA_PREVIAO, na mesma proporção da câmera,
- * mas girado quando a proporção não bate com a tela. Sem isso o celular em pé recebe um quadro
- * 4:3 deitado e a imagem fica numa faixa no meio da tela (com faixa preta em cima e embaixo).
- * O aparelho que não tiver o modo girado devolve o que tiver — a moldura se ajusta depois.
+ * Tamanho da PRÉ-VISUALIZAÇÃO na proporção da TELA: 9:16 em pé, 16:9 deitado.
+ * Pedir a proporção da tela (e não a do sensor) é o que faz a imagem preencher a tela em vez de
+ * aparecer como uma faixa com faixas pretas em cima e embaixo. O aparelho devolve o modo mais
+ * próximo que tiver; o que sobrar é recortado pelo `object-fit: cover` do CSS.
  */
 export function tamanhoPrevia(maxima) {
   const larg = (maxima && maxima.largura) || 0;
   const alt = (maxima && maxima.altura) || 0;
-  if (!larg || !alt) return { largura: LARGURA_PREVIAO, altura: Math.round(LARGURA_PREVIAO * 0.75) };
-  const k = LARGURA_PREVIAO / Math.max(larg, alt);
-  const w = Math.max(1, Math.round(larg * k));
-  const h = Math.max(1, Math.round(alt * k));
-  const telaEmPe = (window.innerHeight || 0) >= (window.innerWidth || 0);
-  return (h > w) === telaEmPe ? { largura: w, altura: h } : { largura: h, altura: w };
+  const telaW = window.innerWidth || 0;
+  const telaH = window.innerHeight || 0;
+  const emPe = !(telaW > telaH);   // 9:16 em pé, 16:9 deitado (nunca a proporção do sensor)
+  let ladoMaior = LARGURA_PREVIAO;
+  if (larg && alt) ladoMaior = Math.min(ladoMaior, Math.max(larg, alt));   // nunca acima do sensor
+  const maior = Math.max(1, Math.round(ladoMaior));
+  const menor = Math.max(1, Math.round(maior * 9 / 16));   // 9:16 e 16:9 têm a mesma razão
+  return emPe ? { largura: menor, altura: maior } : { largura: maior, altura: menor };
 }
 
 /** Baixa a resolução do vídeo para a pré-visualização (mantém a foto no máximo). */

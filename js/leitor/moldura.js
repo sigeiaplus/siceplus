@@ -1,9 +1,8 @@
 /* SIGEIA AVALIAÇÕES · Geometria da moldura de enquadramento da câmera.
  *
- * A prévia usa object-fit: contain: quando a câmera entrega um quadro com proporção
- * diferente da tela, a imagem ocupa só uma faixa (com preto em cima e embaixo). A moldura
- * precisa ser calculada sobre ESSA faixa — antes ela era medida na tela inteira e metade
- * caía no preto, sem dar para encaixar os 4 cantos do cartão.
+ * A prévia preenche a tela (object-fit: cover): a imagem ocupa tudo e o excedente é recortado
+ * nas laterais, como na câmera nativa. Com `ajuste: 'cover'` a moldura é calculada sobre a área
+ * visível inteira; no modo 'contain' (sem cover) ela usa apenas a faixa em que a imagem aparece.
  *
  * Aqui a moldura é a maior possível dentro do espaço livre entre o que está visível no topo
  * (instrução, status, zoom) e a barra de botões, sempre centrada nesse espaço.
@@ -26,9 +25,10 @@ const ESPACO_MINIMO = 170;                   // abaixo disso a moldura usa a ima
  * @param {boolean} p.barraLateral   tela deitada: a barra fica na lateral direita
  * @param {number} p.topoPilha       bottom (px) do último aviso visível no topo
  * @param {'qr'|'cartao'} p.passo
+ * @param {'contain'|'cover'} [p.ajuste]  como o vídeo é pintado na caixa ('cover' = preenche tudo)
  * @returns {{left:number, top:number, width:number, height:number}|null}
  */
-export function calcularMoldura({ area, video, barra = null, barraLateral = false, topoPilha = 0, passo = 'cartao' }) {
+export function calcularMoldura({ area, video, barra = null, barraLateral = false, topoPilha = 0, passo = 'cartao', ajuste = 'contain' }) {
   if (!area || !(area.width > 0) || !(area.height > 0)) return null;
 
   // 1) área realmente pintada pelo vídeo (desconta as faixas do contain)
@@ -38,7 +38,7 @@ export function calcularMoldura({ area, video, barra = null, barraLateral = fals
   let y1 = area.top + area.height;
   const vw = video && video.w;
   const vh = video && video.h;
-  if (vw > 0 && vh > 0) {
+  if (ajuste !== 'cover' && vw > 0 && vh > 0) {
     const k = Math.min(area.width / vw, area.height / vh);
     const dw = vw * k;
     const dh = vh * k;

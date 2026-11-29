@@ -81,6 +81,11 @@ export const VALIDADE_SESSAO_MS = 14 * 24 * 60 * 60 * 1000;
 const LIMITE_NUVEM_MS = 20000;
 // Ao salvar um resultado, espera a nuvem no máximo isto; depois segue (o envio continua em segundo plano).
 const ESPERA_MAX_SALVAR_MS = 15000;
+// Na correção de cartões a tela NÃO espera a nuvem: só este instante, para o caso de a nuvem
+// responder rápido (confirmado) ou recusar na hora (resultado duplicado). Passando disso, o
+// resultado já está salvo no aparelho e o envio segue em segundo plano — o professor vai para
+// o próximo aluno sem ficar parado esperando rede.
+const ESPERA_CURTA_SALVAR_MS = 1200;
 
 function comLimite(promessa, ms) {
   let t;
@@ -1100,8 +1105,9 @@ export async function salvarResultado({
   aplicarNaMemoria({ ...local, sync: 'pendente' });
   await atualizarEstadoDaFila();
 
-  // 3) Tenta enviar agora (sem internet, não faz nada). Não deixa a tela esperando uma rede lenta.
-  await esperarNoMaximo(sincronizarFila(), ESPERA_MAX_SALVAR_MS);
+  // 3) Tenta enviar agora (sem internet, não faz nada) e espera só um instante: rede boa devolve
+  // o resultado já confirmado; rede lenta não segura a tela. O envio continua em segundo plano.
+  await esperarNoMaximo(sincronizarFila(), ESPERA_CURTA_SALVAR_MS);
   const atual = (await filaSync.listar(usuarioId)).find((i) => i.seq === item.seq);
 
   if (atual?.status === 'sincronizado') {
@@ -1469,7 +1475,7 @@ export async function definirParticipacao({ avaliacao: av, aplicacao: apl, aluno
 
   aplicarNaMemoria({ ...local, sync: 'pendente' });
   await atualizarEstadoDaFila();
-  await esperarNoMaximo(sincronizarFila(), ESPERA_MAX_SALVAR_MS);
+  await esperarNoMaximo(sincronizarFila(), ESPERA_CURTA_SALVAR_MS);
   const atualItem = (await filaSync.listar(usuarioId)).find((i) => i.seq === item.seq);
 
   if (atualItem?.status === 'erro' && atualItem.permanente) {

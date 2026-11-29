@@ -4,7 +4,7 @@ import {
   barraDesempenho, desempenhoTexto,
 } from '../ui.js';
 import { carregarOpenCV, precarregarOpenCV } from '../leitor/opencv-loader.js';
-import { abrirCameraPrincipal, CameraErro, prepararCaptura, fotoEmAlta, aplicarZoom, ZOOM_MAX } from '../leitor/camera.js';
+import { abrirCameraPrincipal, CameraErro, prepararCaptura, fotoEmAlta, tamanhoPrevia, ZOOM_MAX } from '../leitor/camera.js';
 import { codigoDe, igual, decidirQR, mensagemPrazoVencido, validarAssociacao as validarAssoc } from '../leitor/associacao.js';
 import { codigoDoQR } from '../leitor/qr-caderno.js';
 import { lerQR, desenharRevisao } from '../leitor/leitor.js';
@@ -13,6 +13,7 @@ import { processarCartao, carregarParametros, salvarParametros, restaurarParamet
 
 let stream = null;
 let tocha = false;
+let deitado = false;  // true enquanto a tela da leitura está deitada (horizontal)
 
 function pararCamera() {
   if (stream) {
@@ -20,6 +21,33 @@ function pararCamera() {
     stream = null;
   }
   tocha = false;
+  if (deitado) definirOrientacao(false);   // sai da leitura sempre com a tela em pé
+}
+
+/**
+ * Deita a tela da leitura (horizontal) ou volta para em pé. No APK quem gira é a casca
+ * nativa (ponte SicepApk); num navegador vale a API de orientação, que funciona porque a
+ * leitura já entra em tela cheia. Devolve false quando o aparelho não deixa girar daqui.
+ */
+async function definirOrientacao(deitar) {
+  deitado = !!deitar;
+  const ponte = globalThis.SicepApk;
+  if (ponte && typeof ponte.orientacao === 'function') {
+    try { ponte.orientacao(deitar ? 'deitado' : 'empe'); return true; } catch (_) { /* tenta a API */ }
+  }
+  const so = globalThis.screen && globalThis.screen.orientation;
+  if (!so || typeof so.lock !== 'function') { deitado = false; return !deitar; }
+  if (!deitar) {
+    try { so.unlock(); } catch (_) { /* já destravada */ }
+    return true;
+  }
+  try {
+    await so.lock('landscape');
+    return true;
+  } catch (_) {
+    deitado = false;
+    return false;
+  }
 }
 
 const ETAPAS = {
@@ -57,6 +85,8 @@ export default function leitura(params) {
     etapa: 'turma',
     aba: 'estudantes',
     busca: '',
+    filtro: 'todos',          // lista de alunos: 'todos' | 'pendentes' | 'lidos'
+    lidosAbertos: new Set(),  // alunos com a caixa "avaliações lidas" aberta
     turmaId: null,
     alunoId: null,
     avaliacaoId: params?.[0] || null,
@@ -100,6 +130,7 @@ export default function leitura(params) {
         <button class="cf-btn" type="button" data-cf-voltar aria-label="Voltar">${icon('left', 20)}</button>
         <div class="cf-quem"><strong data-cf-aluno></strong><span data-cf-turma></span></div>
         <button class="cf-btn" type="button" data-cf-torch hidden aria-label="Lanterna">${icon('torch', 18)}</button>
+        <button class="cf-btn" type="button" data-cf-deitar aria-label="Deitar a tela" title="Deitar a tela (horizontal)">${icon('girar', 18)}</button>
         <button class="cf-btn" type="button" data-cf-fechar aria-label="Fechar câmera">${icon('close', 20)}</button>
       </div>
       <div class="cf-instr">
@@ -130,13 +161,17 @@ export default function leitura(params) {
 
   const fileInput = el('<input type="file" accept="image/*" hidden data-file />');
   const body = el('<div class="stack"></div>');
-  root.append(body, cf, fileInput);
+  root.append(body);
+  // O overlay fica pendurado no <body>, fora da tela roteada: dentro da página o `position: fixed`
+  // era contido pela área da página e a câmera virava uma faixa entre a barra e o menu de baixo.
+  // (#app não serve: o render() troca os filhos dele logo depois de montar a tela.)
+  document.body.append(cf, fileInput);
 
   const ov = {
     aberto: false, passo: 'qr', cv: null, cvErro: null, camErro: null,
     marc: 0, ocupacao: null, ocupado: false, processando: false, capturando: false,
     aviso: null, erro: null, escolha: null, escolhaCartao: null, timer: null, camInfo: null,
-    zoom: null,            // zoom atual da câmera (1x = o mais aberto que o aparelho permite)
+    zoom: 1,               // recorte no centro: 1x é exatamente o que aparece na tela
     caderno: null,         // { av, cartao } aguardando a confirmação do professor
   };
 
@@ -147,10 +182,14 @@ export default function leitura(params) {
   function quadroDoVideo(maxLado) {
     const w = video.videoWidth, h = video.videoHeight;
     if (!w || !h) return null;
-    const k = Math.min(1, maxLado / Math.max(w, h));
-    quadroCanvas.width = Math.round(w * k);
-    quadroCanvas.height = Math.round(h * k);
-    quadroCtx.drawImage(video, 0, 0, quadroCanvas.width, quadroCanvas.height);
+    // Zoom digital: recorta o centro do quadro — a foto passa a ser exatamente o que se vê.
+    const z = ov.zoom > 1 ? Number(ov.zoom) : 1;
+    const sw = Math.round(w / z), sh = Math.round(h / z);
+    const sx = Math.round((w - sw) / 2), sy = Math.round((h - sh) / 2);
+    const k = Math.min(1, maxLado / Math.max(sw, sh));
+    quadroCanvas.width = Math.round(sw * k);
+    quadroCanvas.height = Math.round(sh * k);
+    quadroCtx.drawImage(video, sx, sy, sw, sh, 0, 0, quadroCanvas.width, quadroCanvas.height);
     const id = quadroCtx.getImageData(0, 0, quadroCanvas.width, quadroCanvas.height);
     return { data: id.data, width: id.width, height: id.height, canvas: quadroCanvas };
   }
@@ -199,7 +238,10 @@ export default function leitura(params) {
       const r = await abrirCameraPrincipal(navigator.mediaDevices);
       stream = r.stream;
       ov.camInfo = r.info;
-      ov.zoom = r.info.zoom;
+      // Zoom sempre digital (recorte no centro da prévia): o zoom da lente parte de um valor
+      // que não corresponde ao que aparece na tela, e os rótulos 1x/2x/3x saíam trocados.
+      ov.zoom = 1;
+      atualizarZoomPrevia();
       console.info('[SIGEIA AVALIAÇÕES] câmera:', r.info.label, r.info.largura + 'x' + r.info.altura,
         '(' + r.info.confianca + ')', 'zoom', r.info.zoom, 'de', r.info.zoomLimites);
       if (r.info.zoomPiso > 1.01) {
@@ -225,6 +267,19 @@ export default function leitura(params) {
     $cf('[data-cf-torch]').hidden = !(cap && 'torch' in cap && cap.torch);
   }
 
+  // Deitar a tela: gira o app para a horizontal (o cartão é deitado e aparece bem maior).
+  // No APK a rotação é pedida à casca nativa; no navegador, à API de orientação.
+  $cf('[data-cf-deitar]').addEventListener('click', async () => {
+    const botao = $cf('[data-cf-deitar]');
+    const quer = !deitado;
+    botao.disabled = true;
+    const ok = await definirOrientacao(quer);
+    botao.disabled = false;
+    if (!ok && quer) toast('Este aparelho não deixa deitar a tela por aqui. Gire o celular.', 'warn');
+    atualizarOverlay();
+    ajustarAlvoDepois();   // a área mudou: remede a moldura do cartão
+  });
+
   $cf('[data-cf-torch]').addEventListener('click', async () => {
     const track = stream && stream.getVideoTracks()[0];
     if (!track) return;
@@ -245,7 +300,9 @@ export default function leitura(params) {
   function ajustarAlvo() {
     const alvo = $cf('[data-cf-alvo]');
     if (!alvo) return;
-    const area = video.getBoundingClientRect();
+    // Com a prévia em cover a imagem preenche o overlay inteiro, então a moldura é medida
+    // sobre o overlay (a caixa do <video> incluiria o recorte e o zoom digital).
+    const area = cf.getBoundingClientRect();
     if (!area.width || !area.height) return;
 
     const barraEl = $cf('.cf-baixo');
@@ -262,6 +319,7 @@ export default function leitura(params) {
       barraLateral: getComputedStyle(barraEl).position === 'absolute',
       topoPilha,
       passo: ov.passo,
+      ajuste: 'cover',
     });
     if (!m) return;
     alvo.style.width = m.width + 'px';
@@ -277,6 +335,34 @@ export default function leitura(params) {
     alvoRaf = requestAnimationFrame(() => { alvoRaf = 0; ajustarAlvo(); });
   }
 
+  /**
+   * Girou a tela: além de remedir a moldura, pede à câmera o quadro da nova proporção
+   * (9:16 em pé, 16:9 deitado). Sem isso a prévia em pé continuaria recebendo um quadro
+   * deitado e apareceria como uma faixa com bordas pretas.
+   */
+  let girarTimer = 0;
+  function aoMudarTela() {
+    ajustarAlvo();
+    clearTimeout(girarTimer);
+    girarTimer = setTimeout(() => { ajustarPreviaAoGirar(); }, 250);
+  }
+
+  async function ajustarPreviaAoGirar() {
+    const track = stream && stream.getVideoTracks()[0];
+    if (!track || !ov.aberto || !ov.camInfo?.maxima || !track.applyConstraints) return;
+    const alvo = tamanhoPrevia(ov.camInfo.maxima);
+    const atual = ov.camInfo.previa || {};
+    if (atual.largura === alvo.largura && atual.altura === alvo.altura) return;
+    try {
+      await track.applyConstraints({ width: { ideal: alvo.largura }, height: { ideal: alvo.altura } });
+    } catch (_) { return; }
+    const s = track.getSettings ? track.getSettings() : {};
+    ov.camInfo.previa = { largura: s.width || alvo.largura, altura: s.height || alvo.altura };
+    // Trocar a resolução muda o quadro: o zoom é recorte no CSS, só precisa ser reaplicado.
+    atualizarZoomPrevia();
+    ajustarAlvoDepois();
+  }
+
   /* ---- estado visual do overlay ---- */
 
   // A pré-visualização chama isto a cada quadro: só mexe no DOM quando algo mudou de verdade.
@@ -289,7 +375,7 @@ export default function leitura(params) {
       qr, ov.marc, ov.ocupacao == null ? null : Math.round(ov.ocupacao * 10),
       ov.processando, ov.capturando, !!ov.cv, ov.cvErro, ov.camErro, ov.erro, ov.aviso,
       ov.escolha ? ov.escolha.map((a) => a.id) : null,
-      ov.zoom, ov.caderno ? [ov.caderno.av?.id, ov.caderno.cartao?.caderno] : null,
+      ov.zoom, deitado, ov.caderno ? [ov.caderno.av?.id, ov.caderno.cartao?.caderno] : null,
     ]);
     if (assinatura === overlayAssinatura) return;
     overlayAssinatura = assinatura;
@@ -297,12 +383,12 @@ export default function leitura(params) {
     $cf('[data-cf-passo]').textContent = qr ? '1 de 2' : '2 de 2';
     $cf('[data-cf-instr]').textContent = confirma
       ? 'CONFIRME O CADERNO'
-      : (qr ? 'LEIA O QR CODE DO CADERNO' : 'LEIA O CARTÃO RESPOSTA');
+      : (qr ? 'LEIA O QR CODE' : 'ENQUADRE O CARTÃO');
     $cf('[data-cf-sub]').textContent = confirma
-      ? 'Confira o nome do caderno acima. Se não for este, toque em “Ler outro”.'
+      ? 'É este o caderno? Se não, toque em “Ler outro”.'
       : (qr
-        ? 'Aponte para o QR Code do cartão, de frente e com boa luz.'
-        : 'Enquadre o cartão inteiro: os 4 cantos dentro da moldura. Ajuste a distância ou o zoom e toque no botão quando quiser fotografar.');
+        ? 'Aponte para o QR do caderno.'
+        : 'Os 4 cantos dentro da moldura. Toque no botão para fotografar.');
     $cf('[data-cf-alvo]').className = 'cf-alvo ' + (qr ? 'qr' : 'cartao');
     ajustarAlvoDepois();
     // Passo do QR: o caderno só é identificado pela leitura do QR Code (sem digitar código).
@@ -338,6 +424,10 @@ export default function leitura(params) {
     $cf('[data-cf-refazer]').hidden = !(ov.erro || ov.camErro) || ov.processando;
     // Voltar/Fechar ficam travados enquanto o cartão é processado (evita resultado chegando numa tela que já mudou).
     $cf('[data-cf-voltar]').disabled = ov.processando;
+    // No passo do cartão a seta é a troca de caderno (volta a pedir o QR).
+    const rotuloVoltar = qr ? 'Voltar' : 'Trocar o caderno (ler o QR de novo)';
+    $cf('[data-cf-voltar]').setAttribute('aria-label', rotuloVoltar);
+    $cf('[data-cf-voltar]').title = rotuloVoltar;
     $cf('[data-cf-fechar]').disabled = ov.processando;
 
     const esc2 = $cf('[data-cf-escolha]');
@@ -382,20 +472,23 @@ export default function leitura(params) {
       });
     }
 
-    /* ---- zoom 1x–3x (só quando a câmera permite) ---- */
+    /* ---- zoom 1x–3x (recorte digital: 1x é exatamente o que está na tela) ---- */
     const zbox = $cf('[data-cf-zoom]');
-    const lim = ov.camInfo?.zoomLimites;
-    const piso = Math.max(lim?.min ?? 1, 1);
-    const teto = Math.min(lim?.max ?? 1, ZOOM_MAX);
-    const podeZoom = !!lim && !ov.camErro && teto > piso + 0.05;
+    const podeZoom = !ov.camErro && !!ov.camInfo;
     zbox.hidden = !podeZoom;
     if (podeZoom) {
-      const atual = ov.zoom ?? piso;
-      const niveis = [1, 2, 3].filter((f) => f >= piso - 0.01 && f <= teto + 0.01);
-      if (!niveis.length) niveis.push(piso);
-      zbox.innerHTML = niveis.map((f) => `<button type="button" class="cf-zoom-btn ${Math.abs(atual - f) < 0.2 ? 'on' : ''}" data-cf-zoom="${f}" aria-pressed="${Math.abs(atual - f) < 0.2}">${String(f).replace('.', ',')}x</button>`).join('');
+      const atual = ov.zoom > 1 ? Number(ov.zoom) : 1;
+      const niveis = [1, 2, 3].filter((f) => f <= ZOOM_MAX);
+      zbox.innerHTML = niveis.map((f) => `<button type="button" class="cf-zoom-btn ${atual === f ? 'on' : ''}" data-cf-zoom="${f}" aria-pressed="${atual === f}">${f}x</button>`).join('');
       zbox.querySelectorAll('[data-cf-zoom]').forEach((b) => b.addEventListener('click', () => escolherZoom(Number(b.dataset.cfZoom))));
     }
+
+    // Botão de deitar: fica marcado enquanto a tela está na horizontal.
+    const bd = $cf('[data-cf-deitar]');
+    bd.classList.toggle('on', deitado);
+    bd.setAttribute('aria-pressed', deitado ? 'true' : 'false');
+    bd.setAttribute('aria-label', deitado ? 'Voltar a tela em pé' : 'Deitar a tela');
+    bd.title = bd.getAttribute('aria-label');
 
     const tirar = $cf('[data-cf-tirar]');
     // Captura livre: não depende de detectar marcadores, QR, cartão nem de o leitor óptico já ter carregado.
@@ -404,16 +497,19 @@ export default function leitura(params) {
     tirar.disabled = !!ov.camErro || ov.capturando || ov.processando || !!ov.escolha || !!ov.caderno;
   }
 
-  /** Botão de zoom da câmera (1x, 2x, 3x). O zoom vale para a prévia e para a foto. */
-  async function escolherZoom(fator) {
-    const track = stream && stream.getVideoTracks()[0];
-    if (!track) return;
-    const r = await aplicarZoom(track, fator);
-    if (r == null) {
-      toast('Este aparelho não permite controlar o zoom da câmera.', 'err');
-      return;
-    }
-    ov.zoom = r;
+  /** Aplica o zoom na prévia: 2x mostra exatamente o dobro do que o 1x mostrava. */
+  function atualizarZoomPrevia() {
+    const z = ov.zoom > 1 ? Number(ov.zoom) : 1;
+    video.style.transform = z > 1 ? `scale(${z})` : '';
+  }
+
+  /**
+   * Botão de zoom (1x, 2x, 3x). É sempre um recorte no centro da imagem, igual na prévia
+   * e na foto — assim o número do botão é o aumento que se vê de verdade.
+   */
+  function escolherZoom(fator) {
+    ov.zoom = Math.min(ZOOM_MAX, Math.max(1, Number(fator) || 1));
+    atualizarZoomPrevia();
     atualizarOverlay();
   }
 
@@ -592,22 +688,26 @@ export default function leitura(params) {
    */
   async function capturarFotoFinal() {
     if (!stream) return quadroDoVideo(MAX_LADO_FOTO);
-    try {
-      const blob = await fotoEmAlta(stream);
-      if (blob) return await imagemDoArquivo(blob, MAX_LADO_FOTO);
-    } catch (e) {
-      console.warn('[SIGEIA AVALIAÇÕES] ImageCapture:', e);
-    }
     const track = stream.getVideoTracks()[0];
+    // Sem zoom o ImageCapture entrega o sensor inteiro direto (mais nítido e mais rápido).
+    if (!(ov.zoom > 1)) {
+      try {
+        const blob = await fotoEmAlta(stream);
+        if (blob) return await imagemDoArquivo(blob, MAX_LADO_FOTO);
+      } catch (e) {
+        console.warn('[SIGEIA AVALIAÇÕES] ImageCapture:', e);
+      }
+    }
     if (!track || !ov.camInfo?.maxima?.largura) return quadroDoVideo(MAX_LADO_FOTO);
+    // Com zoom a foto é o recorte do centro: sobe a resolução antes, senão o recorte sai
+    // da prévia pequena e a foto fica borrada.
     const restaurar = await prepararCaptura(track, ov.camInfo);
     try {
-      if (ov.zoom) await aplicarZoom(track, ov.zoom);   // mantém o zoom escolhido na foto
       await esperarQuadroMaior();
       return quadroDoVideo(MAX_LADO_FOTO);
     } finally {
       await restaurar();
-      if (ov.zoom) await aplicarZoom(track, ov.zoom);   // e ao voltar para a prévia
+      atualizarZoomPrevia();   // a prévia continua no zoom escolhido
     }
   }
 
@@ -719,7 +819,8 @@ export default function leitura(params) {
     ov.aberto = true;
     ov.passo = st.qrLido && st.avaliacaoId ? 'cartao' : 'qr';
     ov.marc = 0; ov.ocupacao = null; ov.aviso = null; ov.erro = null; ov.escolha = null; ov.processando = false;
-    ov.caderno = null; ov.escolhaCartao = null; ov.zoom = null;
+    ov.caderno = null; ov.escolhaCartao = null; ov.zoom = 1;
+    atualizarZoomPrevia();
     $cf('[data-cf-aluno]').textContent = aluno.nome_completo || '';
     $cf('[data-cf-turma]').textContent = store.turma(st.turmaId)?.nome || '';
     $cf('[data-cf-img]').hidden = true;
@@ -727,8 +828,8 @@ export default function leitura(params) {
     document.body.classList.add('cam-open');
     entrarTelaCheia();   // ainda no gesto do toque; não há await antes
     // Barra de endereço, tela cheia e rotação mudam a área disponível: remede a moldura.
-    window.addEventListener('resize', ajustarAlvo);
-    window.addEventListener('orientationchange', ajustarAlvo);
+    window.addEventListener('resize', aoMudarTela);
+    window.addEventListener('orientationchange', aoMudarTela);
     document.addEventListener('fullscreenchange', ajustarAlvo);
     document.addEventListener('webkitfullscreenchange', ajustarAlvo);
     atualizarOverlay();
@@ -751,11 +852,14 @@ export default function leitura(params) {
     clearTimeout(ov.timer);
     ov.timer = null;
     if (alvoRaf) { cancelAnimationFrame(alvoRaf); alvoRaf = 0; }
-    window.removeEventListener('resize', ajustarAlvo);
-    window.removeEventListener('orientationchange', ajustarAlvo);
+    window.removeEventListener('resize', aoMudarTela);
+    window.removeEventListener('orientationchange', aoMudarTela);
+    clearTimeout(girarTimer);
     document.removeEventListener('fullscreenchange', ajustarAlvo);
     document.removeEventListener('webkitfullscreenchange', ajustarAlvo);
     pararCamera();
+    ov.zoom = 1;
+    atualizarZoomPrevia();
     video.srcObject = null;
     $cf('[data-cf-torch]').hidden = true;
     cf.hidden = true;
@@ -871,6 +975,24 @@ export default function leitura(params) {
     const termo = st.busca.trim().toLowerCase();
     if (!termo) return alunos();
     return alunos().filter((a) => String(a.nome_completo || '').toLowerCase().includes(termo));
+  }
+
+  /**
+   * Próximo aluno da lista visível que ainda NÃO tem resultado nesta avaliação.
+   * Usado pelo "Corrigir outro": segue a ordem da tela e volta ao começo quando
+   * chega ao fim, para não cair em quem já foi corrigido. null = todos corrigidos.
+   */
+  function proximoAluno() {
+    const lista = alunosFiltrados();
+    if (!lista.length) return null;
+    const av = avaliacao();
+    const feito = (a) => !!(av && resultadoDoAlunoNaTurma(av.id, a.id));
+    const i = lista.findIndex((a) => a.id === st.alunoId);
+    for (let n = 1; n <= lista.length; n++) {
+      const a = lista[(i + n) % lista.length];
+      if (a.id !== st.alunoId && !feito(a)) return a;
+    }
+    return null;
   }
 
   /* ---------------- Correção ---------------- */
@@ -1326,6 +1448,8 @@ export default function leitura(params) {
         st.leituras = null;
         st.aba = 'estudantes';
         st.busca = '';
+        st.filtro = 'todos';
+        st.lidosAbertos.clear();
         st.etapa = 'aluno';
         pintar();
       });
@@ -1340,9 +1464,43 @@ export default function leitura(params) {
 
   /* ---- Etapa 2: aluno / instrumento ---- */
 
-  function abaEstudantes() {
-    const lista = alunosFiltrados();
+  /** Avaliações já lidas deste aluno (com o registro, para mostrar a nota). */
+  function lidosDoAluno(a) {
+    return avaliacoesDaTurma()
+      .map((av) => {
+        const r = resultadoDoAlunoNaTurma(av.id, a.id);
+        return r ? { av, r } : null;
+      })
+      .filter(Boolean);
+  }
+
+  /** Quantos alunos da lista de busca estão em cada filtro (contador dos chips). */
+  function contarPorFiltro(avs) {
+    const c = { todos: 0, pendentes: 0, lidos: 0 };
+    alunosFiltrados().forEach((a) => {
+      const lidos = avs.filter((av) => resultadoDoAlunoNaTurma(av.id, a.id)).length;
+      c.todos += 1;
+      if (lidos > 0) c.lidos += 1;
+      if (lidos < avs.length) c.pendentes += 1;
+    });
+    return c;
+  }
+
+  /** Alunos da tela: busca + filtro Todos/Pendentes/Lidos. */
+  function alunosNaTela() {
     const avs = avaliacoesDaTurma();
+    const lista = alunosFiltrados();
+    if (st.filtro === 'todos' || !avs.length) return lista;
+    return lista.filter((a) => {
+      const lidos = avs.filter((av) => resultadoDoAlunoNaTurma(av.id, a.id)).length;
+      return st.filtro === 'lidos' ? lidos > 0 : lidos < avs.length;
+    });
+  }
+
+  function abaEstudantes() {
+    const lista = alunosNaTela();
+    const avs = avaliacoesDaTurma();
+    const contagem = contarPorFiltro(avs);
 
     return `
       <div class="field" style="margin:0">
@@ -1353,25 +1511,50 @@ export default function leitura(params) {
         </div>
       </div>
 
+      ${avs.length ? `
+        <div class="chips" role="group" aria-label="Filtrar estudantes">
+          ${[['todos', 'Todos'], ['pendentes', 'Pendentes'], ['lidos', 'Lidos']].map(([chave, rotulo]) => `
+            <button type="button" class="chip ${st.filtro === chave ? 'on' : ''}" data-filtro="${chave}" aria-pressed="${st.filtro === chave}">
+              ${rotulo} · ${contagem[chave]}
+            </button>`).join('')}
+        </div>` : ''}
+
       ${lista.length ? `
         <div class="card stack tight list-card" style="padding:0">
           ${lista.map((a) => {
-            const corrigidos = avs.filter((av) => resultadoDoAlunoNaTurma(av.id, a.id)).length;
-            const totalAvs = avs.length;
+            const lidos = lidosDoAluno(a);
+            const completo = avs.length > 0 && lidos.length >= avs.length;
             return `
-              <button type="button" class="aluno-row" data-aluno="${esc(a.id)}">
-                <span class="grow">
-                  <span class="al-nome">${esc(a.nome_completo)}</span>
-                  <span class="al-sub">${totalAvs ? `${corrigidos} de ${totalAvs} avaliação(ões)` : 'Sem avaliação aplicada'}</span>
-                </span>
-                <span class="al-add">${icon('plus', 18)}</span>
-              </button>`;
+              <div class="aluno-item">
+                <button type="button" class="aluno-row" data-aluno="${esc(a.id)}">
+                  <span class="grow">
+                    <span class="al-nome">${esc(a.nome_completo)}</span>
+                  </span>
+                  ${completo
+                    ? `<span class="al-ok" title="Todas as avaliações lidas">${icon('check', 16)}</span>`
+                    : `<span class="al-add">${icon('plus', 18)}</span>`}
+                </button>
+                ${lidos.length ? `
+                  <details class="al-lidos" data-lidos="${esc(a.id)}" ${st.lidosAbertos.has(a.id) ? 'open' : ''}>
+                    <summary>${lidos.length} avaliação(ões) lida(s)</summary>
+                    <ul>
+                      ${lidos.map(({ av, r }) => `
+                        <li>
+                          <span class="grow">${esc(av.titulo)}</span>
+                          <span class="mono">${r.nota == null ? '—' : fmtNota(r.nota)}</span>
+                        </li>`).join('')}
+                    </ul>
+                  </details>` : ''}
+              </div>`;
           }).join('')}
         </div>` : `
         <div class="empty">
           <div class="ei">${icon('users', 20)}</div>
-          <h3>Nenhum estudante encontrado</h3>
-          <p>${st.busca ? 'Tente outro nome.' : 'Esta turma não tem alunos cadastrados.'}</p>
+          <h3>${st.filtro === 'lidos' ? 'Nenhum estudante lido ainda'
+            : st.filtro === 'pendentes' ? 'Nenhum estudante pendente' : 'Nenhum estudante encontrado'}</h3>
+          <p>${st.busca ? 'Tente outro nome.'
+            : st.filtro === 'todos' ? 'Esta turma não tem alunos cadastrados.'
+            : 'Troque o filtro para ver os outros estudantes.'}</p>
         </div>`}
     `;
   }
@@ -1445,6 +1628,19 @@ export default function leitura(params) {
         if (novo) { novo.focus(); novo.setSelectionRange(pos, pos); }
       });
     }
+
+    // Filtro da lista: Todos / Pendentes / Lidos.
+    body.querySelectorAll('[data-filtro]').forEach((b) => {
+      b.addEventListener('click', () => { st.filtro = b.dataset.filtro; pintar(); });
+    });
+
+    // Caixa suspensa com as avaliações já lidas do aluno: guarda aberta/fechada entre repinturas.
+    body.querySelectorAll('[data-lidos]').forEach((d) => {
+      d.addEventListener('toggle', () => {
+        if (d.open) st.lidosAbertos.add(d.dataset.lidos);
+        else st.lidosAbertos.delete(d.dataset.lidos);
+      });
+    });
 
     // Escolher o aluno abre a câmera em tela cheia; o QR do caderno define a avaliação.
     body.querySelectorAll('[data-aluno]').forEach((b) => {
@@ -1688,10 +1884,17 @@ export default function leitura(params) {
           </p>`}
       </div>
 
+      <p class="xs muted" style="margin:0">
+        Em “Corrigir outro” o próximo aluno da lista já abre a câmera com este mesmo caderno
+        (<strong>${esc(av?.titulo || '')}</strong>), sem ler o QR de novo. Para usar outro caderno,
+        toque em “Corrigir outro com outro caderno”.
+      </p>
+
       <div class="btn-group">
-        <button class="btn btn-outline" type="button" data-outro>Corrigir outro</button>
+        <button class="btn btn-outline" type="button" data-outro>${icon('camera', 16)} Corrigir outro</button>
         <button class="btn btn-primary" type="button" data-concluir>Concluir</button>
       </div>
+      <button class="btn btn-ghost btn-sm" type="button" data-outro-trocar>${icon('qr', 15)} Corrigir outro com outro caderno</button>
     `;
 
     const limpar = () => {
@@ -1706,12 +1909,36 @@ export default function leitura(params) {
       st.confirmaCartao = false;
     };
 
-    body.querySelector('[data-outro]').addEventListener('click', () => {
-      st.alunoId = null;
-      limpar();
-      st.etapa = 'aluno';
+    // Próximo da lista mantendo o caderno (sem QR). Com trocarCaderno, recomeça pelo QR.
+    const irParaProximo = (trocarCaderno) => {
+      const avId = st.avaliacaoId;
+      const alvo = proximoAluno();
+      st.leituras = null;
+      st.processo = null;
+      st.imagemProc = null;
+      st.resultado = null;
+      st.semQR = false;
+      st.confirmaCartao = false;
+      st.releitura = false;
+      if (!alvo) {
+        st.alunoId = null;
+        limpar();
+        st.etapa = 'aluno';
+        pintar();
+        toast('Todos os alunos desta turma já têm resultado nesta avaliação.', 'ok');
+        return;
+      }
+      st.alunoId = alvo.id;
+      st.avaliacaoId = trocarCaderno ? null : avId;
+      st.avaliacaoFixa = false;
+      st.qrLido = !trocarCaderno && !!avId;
+      st.etapa = 'cartao';
       pintar();
-    });
+      if (st.qrLido) toast('Agora: ' + (alvo.nome_completo || 'próximo aluno'), 'ok');
+      abrirCamera();   // vai direto para a leitura, sem passar pela lista
+    };
+    body.querySelector('[data-outro]').addEventListener('click', () => irParaProximo(false));
+    body.querySelector('[data-outro-trocar]').addEventListener('click', () => irParaProximo(true));
     body.querySelector('[data-concluir]').addEventListener('click', () => {
       st.turmaId = null;
       st.alunoId = null;
@@ -1723,12 +1950,26 @@ export default function leitura(params) {
 
   /* ---------------- Pintar ---------------- */
 
+  // Cada TROCA de etapa entra com um movimento curto (só opacity/transform). Redesenhar a mesma
+  // etapa (busca, ajustes, zoom) não anima: senão a tela piscaria a cada tecla digitada.
+  let etapaNaTela = null;
+  function animarEtapa() {
+    body.classList.remove('etapa-entra');
+    void body.offsetWidth;   // força o navegador a reiniciar a animação no mesmo elemento
+    body.classList.add('etapa-entra');
+  }
+
   function pintar() {
-    if (st.etapa === 'turma') return etapaTurma();
-    if (st.etapa === 'aluno') return etapaAluno();
-    if (st.etapa === 'cartao') return etapaCartao();
-    if (st.etapa === 'conferencia') return etapaConferencia();
-    return etapaResultado();
+    const mudou = etapaNaTela !== st.etapa;
+    etapaNaTela = st.etapa;
+    let saida;
+    if (st.etapa === 'turma') saida = etapaTurma();
+    else if (st.etapa === 'aluno') saida = etapaAluno();
+    else if (st.etapa === 'cartao') saida = etapaCartao();
+    else if (st.etapa === 'conferencia') saida = etapaConferencia();
+    else saida = etapaResultado();
+    if (mudou) animarEtapa();
+    return saida;
   }
 
   // Adianta o OpenCV em segundo plano enquanto o professor ainda escolhe o aluno: quando a câmera abrir
@@ -1745,6 +1986,8 @@ export default function leitura(params) {
       document.body.classList.remove('cam-open');
       sairTelaCheia();
       pararCamera();
+      cf.remove();
+      fileInput.remove();
     },
   };
 }

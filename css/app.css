@@ -240,10 +240,10 @@ img { max-width: 100%; display: block; }
   color: var(--ink);
   font: inherit; font-weight: 650; font-size: 14.5px;
   text-decoration: none; cursor: pointer;
-  transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+  transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease, transform .12s ease;
   -webkit-tap-highlight-color: transparent;
 }
-.btn:active { transform: translateY(.5px); }
+.btn:active { transform: scale(.97); }
 .btn:focus-visible { outline: 3px solid var(--y-300); outline-offset: 1px; }
 .btn[disabled] { opacity: .5; cursor: not-allowed; }
 
@@ -707,4 +707,41 @@ img { max-width: 100%; display: block; }
 /* Botão de atalho não ocupa a largura toda no PC */
 @media (min-width: 1024px) {
   .btn-nova { width: auto; align-self: flex-start; padding-inline: 24px; }
+}
+
+
+/* ---------------- Movimento (fluidez do fluxo) ----------------
+   Só opacity/transform: nada disso força layout, então não pesa no celular.
+   A entrada da tela roda a cada troca de rota (o shell é remontado pelo roteador). */
+
+/* Só opacity: um `transform` aqui vira o contêiner dos filhos e prende o overlay da câmera
+   (position: fixed) dentro da página — era o que tirava a leitura da tela cheia. */
+.page > * { animation: entra-tela .26s ease both; }
+.page > *:nth-child(2) { animation-delay: .04s; }
+.page > *:nth-child(3) { animation-delay: .08s; }
+.page > *:nth-child(4) { animation-delay: .11s; }
+.page > *:nth-child(n+5) { animation-delay: .13s; }
+@keyframes entra-tela {
+  from { opacity: 0; }
+}
+
+/* Chip da fila: o ponto respira enquanto há algo para enviar. */
+.sync { transition: background-color .2s ease, border-color .2s ease, color .2s ease; }
+.sync.pendente .dot { animation: ponto-pulsa 1.3s ease-in-out infinite; }
+@keyframes ponto-pulsa {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(.55); opacity: .45; }
+}
+
+/* Barra de desempenho cresce ao aparecer (o width final continua vindo do HTML). */
+.perf > span { animation: perf-entra .5s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes perf-entra {
+  from { width: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page > *,
+  .perf > span,
+  .sync.pendente .dot { animation: none !important; }
+  .btn:active { transform: none; }
 }
