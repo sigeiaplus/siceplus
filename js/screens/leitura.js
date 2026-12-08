@@ -89,7 +89,6 @@ export default function leitura(params) {
     aba: 'estudantes',
     busca: '',
     filtro: 'todos',          // lista de alunos: 'todos' | 'pendentes' | 'lidos'
-    lidosAbertos: new Set(),  // alunos com a caixa "avaliações lidas" aberta
     turmaId: null,
     alunoId: null,
     avaliacaoId: params?.[0] || null,
@@ -1271,15 +1270,44 @@ export default function leitura(params) {
   const alunos = () => (st.turmaId ? store.alunosDaTurma(st.turmaId) : []);
   const avaliacoesDaTurma = () => store.avaliacoes().filter((a) => store.aplicacaoDe(a, st.turmaId));
 
+  /**
+   * Avaliação de referência dos contadores: a escolhida à mão (aba Instrumentos) ou a mais
+   * recente aplicada à turma. Os contadores são SEMPRE desta avaliação — quando entra uma
+   * avaliação nova, ela passa a ser a atual e a contagem recomeça do zero.
+   */
+  const avaliacaoAtual = () => {
+    const av = avaliacao();
+    if (av && st.turmaId && store.aplicacaoDe(av, st.turmaId)) return av;
+    return avaliacoesDaTurma()[0] || null;
+  };
+
+  /** Avaliação mais recente de uma turma (store.avaliacoes() já vem da mais nova para a mais antiga). */
+  const avaliacaoDaTurma = (turmaId) => store.avaliacoes().find((a) => store.aplicacaoDe(a, turmaId)) || null;
+
+  /** O aluno já tem resultado na avaliação atual? */
+  const lidoNaAtual = (a) => {
+    const av = avaliacaoAtual();
+    return !!(av && resultadoDoAlunoNaTurma(av.id, a.id));
+  };
+
   const resultadoDoAlunoNaTurma = (avaliacaoId, alunoId) =>
     store.resultadoDoAluno(avaliacaoId, alunoId, st.turmaId);
 
+  /**
+   * Progresso da turma na avaliação MAIS RECENTE dela (não no histórico todo): uma
+   * avaliação nova zera a contagem e a turma volta a "Em andamento".
+   */
   function infoTurma(turmaId) {
     const total = store.alunosDaTurma(turmaId).length;
-    const feitos = new Set(
-      store.resultados().filter((r) => r.turma_id === turmaId).map((r) => r.aluno_id)
-    ).size;
-    return { total, feitos, completo: total > 0 && feitos >= total };
+    const av = avaliacaoDaTurma(turmaId);
+    const feitos = av
+      ? new Set(
+        store.resultados()
+          .filter((r) => r.turma_id === turmaId && r.avaliacao_id === av.id)
+          .map((r) => r.aluno_id)
+      ).size
+      : 0;
+    return { total, feitos, av, completo: total > 0 && feitos >= total };
   }
 
   function alunosFiltrados() {
@@ -1720,12 +1748,12 @@ export default function leitura(params) {
 
       ${infos.length ? `
         <div class="card stack tight list-card">
-          ${infos.map(({ t, total, feitos, completo }) => `
+          ${infos.map(({ t, total, feitos, completo, av }) => `
             <button type="button" class="turma-row" data-turma="${esc(t.id)}">
               <span class="tr-check ${completo ? 'ok' : ''}">${completo ? icon('check', 15) : ''}</span>
               <span class="grow">
                 <span class="tr-nome">${esc(t.nome)}</span>
-                <span class="tr-sub">${completo ? 'Finalizado' : 'Em andamento'}</span>
+                <span class="tr-sub">${completo ? 'Finalizado' : av ? 'Em andamento' : 'Sem avaliação aplicada'}</span>
               </span>
               <span class="tr-bars" aria-hidden="true">
                 ${[0, 1, 2, 3, 4].map((i) => `<span class="${total && feitos / total > i / 5 ? 'on' : ''}"></span>`).join('')}
@@ -1760,7 +1788,6 @@ export default function leitura(params) {
         st.aba = 'estudantes';
         st.busca = '';
         st.filtro = 'todos';
-        st.lidosAbertos.clear();
         st.etapa = 'aluno';
         pintar();
       });
@@ -1775,43 +1802,28 @@ export default function leitura(params) {
 
   /* ---- Etapa 2: aluno / instrumento ---- */
 
-  /** Avaliações já lidas deste aluno (com o registro, para mostrar a nota). */
-  function lidosDoAluno(a) {
-    return avaliacoesDaTurma()
-      .map((av) => {
-        const r = resultadoDoAlunoNaTurma(av.id, a.id);
-        return r ? { av, r } : null;
-      })
-      .filter(Boolean);
-  }
-
-  /** Quantos alunos da lista de busca estão em cada filtro (contador dos chips). */
-  function contarPorFiltro(avs) {
+  /** Quantos alunos da lista de busca estão em cada filtro (contador dos chips), na avaliação atual. */
+  function contarPorFiltro() {
     const c = { todos: 0, pendentes: 0, lidos: 0 };
     alunosFiltrados().forEach((a) => {
-      const lidos = avs.filter((av) => resultadoDoAlunoNaTurma(av.id, a.id)).length;
       c.todos += 1;
-      if (lidos > 0) c.lidos += 1;
-      if (lidos < avs.length) c.pendentes += 1;
+      if (lidoNaAtual(a)) c.lidos += 1;
+      else c.pendentes += 1;
     });
     return c;
   }
 
-  /** Alunos da tela: busca + filtro Todos/Pendentes/Lidos. */
+  /** Alunos da tela: busca + filtro Todos/Pendentes/Lidos, sempre pela avaliação atual. */
   function alunosNaTela() {
-    const avs = avaliacoesDaTurma();
     const lista = alunosFiltrados();
-    if (st.filtro === 'todos' || !avs.length) return lista;
-    return lista.filter((a) => {
-      const lidos = avs.filter((av) => resultadoDoAlunoNaTurma(av.id, a.id)).length;
-      return st.filtro === 'lidos' ? lidos > 0 : lidos < avs.length;
-    });
+    if (st.filtro === 'todos' || !avaliacaoAtual()) return lista;
+    return lista.filter((a) => (st.filtro === 'lidos' ? lidoNaAtual(a) : !lidoNaAtual(a)));
   }
 
   function abaEstudantes() {
     const lista = alunosNaTela();
-    const avs = avaliacoesDaTurma();
-    const contagem = contarPorFiltro(avs);
+    const avAtual = avaliacaoAtual();
+    const contagem = contarPorFiltro();
 
     return `
       <div class="field" style="margin:0">
@@ -1822,7 +1834,8 @@ export default function leitura(params) {
         </div>
       </div>
 
-      ${avs.length ? `
+      ${avAtual ? `
+        <p class="xs muted" style="margin:0">Contando só <strong>${esc(avAtual.titulo)}</strong> — uma avaliação nova recomeça a contagem.</p>
         <div class="chips" role="group" aria-label="Filtrar estudantes">
           ${[['todos', 'Todos'], ['pendentes', 'Pendentes'], ['lidos', 'Lidos']].map(([chave, rotulo]) => `
             <button type="button" class="chip ${st.filtro === chave ? 'on' : ''}" data-filtro="${chave}" aria-pressed="${st.filtro === chave}">
@@ -1833,29 +1846,17 @@ export default function leitura(params) {
       ${lista.length ? `
         <div class="card stack tight list-card" style="padding:0">
           ${lista.map((a) => {
-            const lidos = lidosDoAluno(a);
-            const completo = avs.length > 0 && lidos.length >= avs.length;
+            const lido = lidoNaAtual(a);
             return `
               <div class="aluno-item">
                 <button type="button" class="aluno-row" data-aluno="${esc(a.id)}">
                   <span class="grow">
                     <span class="al-nome">${esc(a.nome_completo)}</span>
                   </span>
-                  ${completo
-                    ? `<span class="al-ok" title="Todas as avaliações lidas">${icon('check', 16)}</span>`
+                  ${lido
+                    ? `<span class="al-ok" title="Lido nesta avaliação">${icon('check', 16)}</span>`
                     : `<span class="al-add">${icon('plus', 18)}</span>`}
                 </button>
-                ${lidos.length ? `
-                  <details class="al-lidos" data-lidos="${esc(a.id)}" ${st.lidosAbertos.has(a.id) ? 'open' : ''}>
-                    <summary>${lidos.length} avaliação(ões) lida(s)</summary>
-                    <ul>
-                      ${lidos.map(({ av, r }) => `
-                        <li>
-                          <span class="grow">${esc(av.titulo)}</span>
-                          <span class="mono">${r.nota == null ? '—' : fmtNota(r.nota)}</span>
-                        </li>`).join('')}
-                    </ul>
-                  </details>` : ''}
               </div>`;
           }).join('')}
         </div>` : `
@@ -1943,14 +1944,6 @@ export default function leitura(params) {
     // Filtro da lista: Todos / Pendentes / Lidos.
     body.querySelectorAll('[data-filtro]').forEach((b) => {
       b.addEventListener('click', () => { st.filtro = b.dataset.filtro; pintar(); });
-    });
-
-    // Caixa suspensa com as avaliações já lidas do aluno: guarda aberta/fechada entre repinturas.
-    body.querySelectorAll('[data-lidos]').forEach((d) => {
-      d.addEventListener('toggle', () => {
-        if (d.open) st.lidosAbertos.add(d.dataset.lidos);
-        else st.lidosAbertos.delete(d.dataset.lidos);
-      });
     });
 
     // Escolher o aluno abre a câmera em tela cheia; o QR do caderno define a avaliação.

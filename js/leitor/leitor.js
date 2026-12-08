@@ -44,8 +44,12 @@ function areasDoQR(perfil) {
   };
   return { AREA_QR, AREA_OPOSTA };
 }
-/** Tolerâncias em função do marcador (7 mm): lado aceito de 0,74× a 1,29×. */
-const LADO_MIN_MM = MARCADOR.lado * 0.74, LADO_MAX_MM = MARCADOR.lado * 1.29;
+/**
+ * Tolerâncias em função do marcador (11 mm): de 6,6 mm (o quadrado de 7 mm dos cartões
+ * impressos antes) até 14,3 mm. Só o refino de precisão usa estes limites; o alinhamento
+ * funciona com qualquer um dos dois tamanhos, porque o centro não mudou.
+ */
+const LADO_MIN_MM = MARCADOR.lado * 0.6, LADO_MAX_MM = MARCADOR.lado * 1.3;
 
 export const PX_POR_MM = 5;
 

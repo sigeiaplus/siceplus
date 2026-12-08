@@ -31,8 +31,14 @@ export const GEOMETRIA_VERSAO_AMPLO = 6;
 export const FOLHA = { largura: 186, altura: 135 };
 export const FOLHA_AMPLA = { largura: 210, altura: 297 };
 
-/** Quadrados pretos de referência (um em cada canto). */
-export const MARCADOR = { lado: 7, recuo: 4 };
+/**
+ * Quadrados pretos de referência (um em cada canto).
+ * O desenho encosta na beirada da folha (2 mm) e o quadrado cresceu para 11 mm de lado,
+ * de modo que o CENTRO continue a 7,5 mm da borda — o mesmo ponto que o leitor usa como
+ * referência. Assim os cartões já impressos (quadrados de 7 mm a 4 mm da borda) continuam
+ * sendo lidos, e os novos ficam rente à borda sem mudar a homografia.
+ */
+export const MARCADOR = { lado: 11, recuo: 2 };
 
 /** Capacidade: o QR Code NÃO entra nessa conta. */
 export const MAX_POR_COLUNA = 10;                       // cartão compacto (v5)

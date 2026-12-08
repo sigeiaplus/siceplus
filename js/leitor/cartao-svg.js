@@ -175,8 +175,8 @@ export function montarCartaoSvg(d) {
       <text x="114" y="${yR + 6.9}" font-size="1.8" letter-spacing="0.12" fill="${CINZA}" ${FONTE}>CADERNO</text>
       <text x="125" y="${yR + 13.2}" font-size="5.2" font-weight="700" text-anchor="middle" fill="${TINTA}" ${FONTE}>${esc(String(d.caderno || 'A').slice(0, 2))}</text>
     </g>
-    <text x="${X}" y="${yR + 20.2}" font-size="1.9" fill="#8A9099" ${FONTE}>${esc(codigoRotulo(d.codigo))}</text>
-    <text x="${X}" y="${yR + 23.4}" font-size="1.9" fill="#8A9099" ${FONTE}>Layout v${L.versao} · ${L.numeros.length} questões · ${d.letras.length} alternativas</text>`;
+    <text x="${X + 3}" y="${yR + 20.2}" font-size="1.9" fill="#8A9099" ${FONTE}>${esc(codigoRotulo(d.codigo))}</text>
+    <text x="${X + 3}" y="${yR + 23.4}" font-size="1.9" fill="#8A9099" ${FONTE}>Layout v${L.versao} · ${L.numeros.length} questões · ${d.letras.length} alternativas</text>`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}mm" height="${H}mm" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Cartão de respostas">
   <rect width="${W}" height="${H}" fill="#fff"/>
