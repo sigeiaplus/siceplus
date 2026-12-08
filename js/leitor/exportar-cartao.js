@@ -298,7 +298,8 @@ export function svgParaPdfTexto(svg, { larguraMm, alturaMm, pagina = 'exata', ti
   const pagLmm = a4 ? A4_MM.largura : larguraMm;
   const pagAmm = a4 ? A4_MM.altura : alturaMm;
   const offX = a4 ? (A4_MM.largura - larguraMm) / 2 : 0;
-  const offY = a4 ? MARGEM_TOPO_A4_MM : 0;
+  // O cartão amplo (A4 retrato, 297 mm) ocupa a folha toda: sem margem no topo.
+  const offY = a4 ? Math.max(0, Math.min(MARGEM_TOPO_A4_MM, A4_MM.altura - alturaMm)) : 0;
   const pagL = pagLmm * PT_POR_MM, pagA = pagAmm * PT_POR_MM;
 
   // cm: mm → pt, com y invertido (origem do PDF é o canto inferior esquerdo).

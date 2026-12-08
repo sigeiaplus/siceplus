@@ -10,7 +10,8 @@
 
 import { FOLHA } from './geometria.js';
 
-export const PROPORCAO_CARTAO = FOLHA.largura / FOLHA.altura;   // 1,378: largura / altura do cartão impresso (paisagem)
+/** Largura / altura do cartão compacto (v5, paisagem): 1,378. O cartão amplo (v6) passa a sua em `proporcao`. */
+export const PROPORCAO_CARTAO = FOLHA.largura / FOLHA.altura;
 const MARGEM = 0.94;                         // fração do espaço livre que a moldura pode ocupar
 const FOLGA = 8;                             // respiro entre a moldura e os controles (px)
 const ESPACO_MINIMO = 170;                   // abaixo disso a moldura usa a imagem inteira
@@ -25,10 +26,11 @@ const ESPACO_MINIMO = 170;                   // abaixo disso a moldura usa a ima
  * @param {boolean} p.barraLateral   tela deitada: a barra fica na lateral direita
  * @param {number} p.topoPilha       bottom (px) do último aviso visível no topo
  * @param {'qr'|'cartao'} p.passo
+ * @param {number} [p.proporcao]   largura / altura da folha da avaliação (padrão: cartão compacto)
  * @param {'contain'|'cover'} [p.ajuste]  como o vídeo é pintado na caixa ('cover' = preenche tudo)
  * @returns {{left:number, top:number, width:number, height:number}|null}
  */
-export function calcularMoldura({ area, video, barra = null, barraLateral = false, topoPilha = 0, passo = 'cartao', ajuste = 'contain' }) {
+export function calcularMoldura({ area, video, barra = null, barraLateral = false, topoPilha = 0, passo = 'cartao', ajuste = 'contain', proporcao = PROPORCAO_CARTAO }) {
   if (!area || !(area.width > 0) || !(area.height > 0)) return null;
 
   // 1) área realmente pintada pelo vídeo (desconta as faixas do contain)
@@ -49,7 +51,7 @@ export function calcularMoldura({ area, video, barra = null, barraLateral = fals
   }
 
   // 2) onde a moldura pode ir: acima da barra de botões e abaixo do que está no topo
-  const prop = passo === 'qr' ? 1 : PROPORCAO_CARTAO;
+  const prop = passo === 'qr' ? 1 : (proporcao > 0 ? proporcao : PROPORCAO_CARTAO);
   let base = y1;
   if (barraLateral) {
     // Tela deitada: a moldura fica CENTRADA na tela (horizontalmente), e só encolhe para não

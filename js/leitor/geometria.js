@@ -1,35 +1,47 @@
 /* ============================================================
-   SIGEIA AVALIAÇÕES · Geometria do cartão de respostas (v5 · compacto)
+   SIGEIA AVALIAÇÕES · Geometria do cartão de respostas (v5 compacto · v6 amplo)
    ------------------------------------------------------------
    Fonte única de verdade para IMPRESSÃO (cartao-svg.js) e LEITURA
-   (leitor.js). Tudo em milímetros, na folha de 186 × 135 mm (paisagem).
+   (leitor.js). Tudo em milímetros.
 
    Se mudar algo aqui os cartões já impressos deixam de bater com a
-   leitura — por isso o layout é versionado (GEOMETRIA_VERSAO) e essa
-   versão vai escrita no cartão e no QR Code (qr-caderno.js).
+   leitura — por isso o layout é versionado e essa versão vai escrita
+   no cartão e no QR Code (qr-caderno.js).
 
-   v5: cartão compacto (paisagem, 186 × 135 mm). 5 colunas verticais de
-       10 questões (01–10, 11–20, … 41–50), faixa lateral de numeração,
-       bolinhas de 4,6 mm sem letra dentro (A B C D ficam no cabeçalho),
-       linhas de 7 mm, QR Code no rodapé.
-       A largura e a altura da coluna não dependem do nº de questões:
-       cada coluna é sempre igual; só o número de colunas usadas muda.
+   v5 (até 50 questões): cartão compacto, paisagem, 186 × 135 mm. 5 colunas
+       verticais de até 10 questões (01–10, 11–20, … 41–50), faixa lateral de
+       numeração, bolinhas de 4,6 mm sem letra dentro (A B C D ficam no
+       cabeçalho), linhas de 7 mm, QR Code no rodapé. NÃO MUDOU: os cartões
+       já impressos continuam sendo lidos.
+   v6 (de 51 a 200 questões): folha A4 retrato, 210 × 297 mm. Sempre 5 colunas;
+       o que cresce é o número de linhas por coluna: ceil(n / 5) (200 questões
+       = 40 por coluna). A linha mede 7 mm e encolhe só quando não cabe
+       (40 linhas = ~5,7 mm). QR Code no canto inferior direito.
    v4 e v3: ver legado/ (só para comparação e testes, não são mais lidos).
+
+   Qual perfil vale para uma avaliação: perfilPara(nº de questões).
    ============================================================ */
 
+/** Versão do cartão compacto (até 50 questões). Para a versão de uma avaliação, use perfilPara(n).versao. */
 export const GEOMETRIA_VERSAO = 5;
 
+/** Versão do cartão amplo (A4 retrato, de 51 a 200 questões). */
+export const GEOMETRIA_VERSAO_AMPLO = 6;
+
 export const FOLHA = { largura: 186, altura: 135 };
+export const FOLHA_AMPLA = { largura: 210, altura: 297 };
 
 /** Quadrados pretos de referência (um em cada canto). */
 export const MARCADOR = { lado: 7, recuo: 4 };
 
 /** Capacidade: o QR Code NÃO entra nessa conta. */
-export const MAX_POR_COLUNA = 10;
+export const MAX_POR_COLUNA = 10;                       // cartão compacto (v5)
 export const MAX_COLUNAS = 5;
-export const MAX_QUESTOES = MAX_POR_COLUNA * MAX_COLUNAS;
+export const MAX_QUESTOES_COMPACTO = MAX_POR_COLUNA * MAX_COLUNAS;   // 50
+export const MAX_QUESTOES = 200;                        // cartão amplo (v6)
+export const MAX_LINHAS_AMPLO = MAX_QUESTOES / MAX_COLUNAS;          // 40
 
-/** Região das questões: x0..x1 = 5 colunas; y0..y1 = 10 linhas de ALTURA_LINHA. */
+/** Região das questões: x0..x1 = 5 colunas; y0..y1 = 10 linhas de ALTURA_LINHA (v5). */
 export const ALTURA_LINHA = 7;
 export const REGIAO = { x0: 11, y0: 36, x1: 175, y1: 36 + ALTURA_LINHA * MAX_POR_COLUNA };
 
@@ -43,10 +55,31 @@ export const DIAMETRO_MAX = 4.6;
 /** QR Code, rodapé à direita (o leitor usa esta área para achar a rotação). */
 export const QR = { x: 146, y: 108.5, lado: 22 };
 
+/** Região e QR do cartão amplo (v6). */
+export const REGIAO_AMPLA = { x0: 11, y0: 36, x1: FOLHA_AMPLA.largura - 11, y1: 262 };
+export const QR_AMPLO = { x: FOLHA_AMPLA.largura - 38, y: FOLHA_AMPLA.altura - MARCADOR.recuo - 22, lado: 22 };
+
+const PERFIL_COMPACTO = Object.freeze({
+  versao: GEOMETRIA_VERSAO, amplo: false, folha: FOLHA, regiao: REGIAO, qr: QR,
+  maxLinhas: MAX_POR_COLUNA,
+});
+const PERFIL_AMPLO = Object.freeze({
+  versao: GEOMETRIA_VERSAO_AMPLO, amplo: true, folha: FOLHA_AMPLA, regiao: REGIAO_AMPLA, qr: QR_AMPLO,
+  maxLinhas: MAX_LINHAS_AMPLO,
+});
+
+/**
+ * Perfil (folha, região, QR e versão) de uma avaliação de n questões:
+ * até 50 → v5 (paisagem 186 × 135); de 51 a 200 → v6 (A4 retrato).
+ */
+export function perfilPara(n) {
+  return Number(n) > MAX_QUESTOES_COMPACTO ? PERFIL_AMPLO : PERFIL_COMPACTO;
+}
+
 /** Centro de cada marcador, na ordem: superior-esq., superior-dir., inferior-dir., inferior-esq. */
-export function centrosMarcadores() {
+export function centrosMarcadores(folha = FOLHA) {
   const c = MARCADOR.recuo + MARCADOR.lado / 2;
-  const { largura: W, altura: H } = FOLHA;
+  const { largura: W, altura: H } = folha;
   return [
     { x: c, y: c },
     { x: W - c, y: c },
@@ -57,11 +90,14 @@ export function centrosMarcadores() {
 
 /**
  * Quantas colunas e linhas uma avaliação de n questões usa.
- * A coluna 1 fica com 01–10, a 2 com 11–20 e assim por diante (as últimas
- * colunas podem ficar incompletas).
+ * Até 50: a coluna 1 fica com 01–10, a 2 com 11–20 e assim por diante (as últimas
+ * colunas podem ficar incompletas). Acima de 50: sempre 5 colunas e ceil(n/5) linhas.
  */
 export function gradePara(n) {
   if (n < 1) return { cols: 1, rows: 1 };
+  if (n > MAX_QUESTOES_COMPACTO) {
+    return { cols: MAX_COLUNAS, rows: Math.min(MAX_LINHAS_AMPLO, Math.ceil(n / MAX_COLUNAS)) };
+  }
   const cols = Math.min(MAX_COLUNAS, Math.max(1, Math.ceil(n / MAX_POR_COLUNA)));
   const rows = Math.min(MAX_POR_COLUNA, n);
   return { cols, rows };
@@ -82,16 +118,21 @@ export function layoutCartao(questoes, numAlternativas, letras, grade = null) {
   if (n > MAX_QUESTOES) {
     throw new Error(`O cartão comporta no máximo ${MAX_QUESTOES} questões (recebeu ${n}).`);
   }
+  const perfil = perfilPara(n);
+  const { folha, regiao, qr } = perfil;
   const base = gradePara(n);
   const cols = grade ? Math.min(MAX_COLUNAS, Math.max(1, grade.cols | 0)) : base.cols;
-  const rows = grade ? Math.min(MAX_POR_COLUNA, Math.max(1, grade.rows | 0)) : base.rows;
+  const rows = grade ? Math.min(perfil.maxLinhas, Math.max(1, grade.rows | 0)) : base.rows;
   if (cols * rows < n) {
     throw new Error(`Grade ${cols}×${rows} não comporta ${n} questões.`);
   }
 
-  const alturaLinha = ALTURA_LINHA;
-  const yTopo = REGIAO.y0;
-  const larguraCol = LARGURA_COLUNA;
+  // Linha de 7 mm; no cartão amplo ela encolhe só quando as linhas não cabem na região.
+  const alturaLinha = perfil.amplo
+    ? Math.min(ALTURA_LINHA, (regiao.y1 - regiao.y0) / rows)
+    : ALTURA_LINHA;
+  const yTopo = regiao.y0;
+  const larguraCol = (regiao.x1 - regiao.x0 - FOLGA_COLUNAS * (MAX_COLUNAS - 1)) / MAX_COLUNAS;
   const passoColuna = larguraCol + FOLGA_COLUNAS;
   // Centraliza o bloco de colunas na folha quando há menos de 5 (a mesma conta vale para
   // o desenho e para o leitor). Com 5 colunas o deslocamento é zero.
@@ -106,7 +147,7 @@ export function layoutCartao(questoes, numAlternativas, letras, grade = null) {
     const col = Math.floor(i / rows);
     const lin = i % rows;
     const yc = yTopo + alturaLinha * (lin + 0.5);
-    const xCol = REGIAO.x0 + deslocX + col * passoColuna;
+    const xCol = regiao.x0 + deslocX + col * passoColuna;
 
     numeros.push({
       numero: q.numero,
@@ -131,7 +172,7 @@ export function layoutCartao(questoes, numAlternativas, letras, grade = null) {
   // Faixa de cada coluna: cabeçalho impresso (A B C D) e mensagens de erro.
   const faixas = Array.from({ length: cols }, (_, c) => {
     const daColuna = numeros.filter((q) => q.col === c);
-    const x = REGIAO.x0 + deslocX + c * passoColuna;
+    const x = regiao.x0 + deslocX + c * passoColuna;
     return {
       col: c,
       x,
@@ -147,12 +188,16 @@ export function layoutCartao(questoes, numAlternativas, letras, grade = null) {
   });
 
   return {
-    versao: GEOMETRIA_VERSAO,
-    folha: FOLHA,
+    versao: perfil.versao,
+    amplo: perfil.amplo,
+    folha,
     marcador: MARCADOR,
-    marcadores: centrosMarcadores(),
-    regiao: REGIAO,
-    qr: QR,
+    marcadores: centrosMarcadores(folha),
+    regiao,
+    qr,
+    // Onde começa o rodapé impresso (instruções e caderno). No v5 é fixo; no v6 vem logo
+    // abaixo da última linha da grade (o QR continua no canto inferior direito).
+    rodapeY: perfil.amplo ? yTopo + alturaLinha * rows : regiao.y1,
     colunas: cols,
     linhas: rows,
     alturaLinha,

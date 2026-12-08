@@ -1,7 +1,7 @@
 import * as store from '../store.js';
 import { el, esc, icon, fmtData, badge, toast } from '../ui.js';
 import { montarCartaoSvg, montarQrSvg } from '../leitor/cartao-svg.js';
-import { MAX_QUESTOES, GEOMETRIA_VERSAO, FOLHA, QR } from '../leitor/geometria.js';
+import { MAX_QUESTOES, perfilPara, QR } from '../leitor/geometria.js';
 import { montarPayload } from '../leitor/qr-caderno.js';
 import { nomeArquivo, baixarBlob, svgParaPdf, svgParaPng } from '../leitor/exportar-cartao.js';
 
@@ -38,6 +38,8 @@ export default function cartoes(params) {
     if (av.questoes.length > MAX_QUESTOES) {
       return { erro: `O cartão comporta no máximo ${MAX_QUESTOES} questões.` };
     }
+    // Até 50 questões: cartão compacto v5 (paisagem). De 51 a 200: v6, A4 retrato.
+    const perfil = perfilPara(av.questoes.length);
     const aplicacao = store.aplicacaoDe(av, turmaId);
     const ctx = store.contextoAplicacao(aplicacao);
     const totalAlts = av.layout?.num_alternativas || 5;
@@ -49,7 +51,7 @@ export default function cartoes(params) {
       caderno,
       questoes: av.questoes.length,
       alternativas: totalAlts,
-      geometria: GEOMETRIA_VERSAO,
+      geometria: perfil.versao,
     });
     const qr = qrObjeto(payload);   // o conteúdo do QR é dado de leitura; não aparece escrito no cartão
 
@@ -66,13 +68,13 @@ export default function cartoes(params) {
       modo,
       qrModo,
     });
-    return { svg, qr, turma: ctx?.turma?.nome || '' };
+    return { svg, qr, turma: ctx?.turma?.nome || '', perfil };
   }
 
   function folha(av) {
     const c = construir(av);
     if (c.erro) return `<div class="alert err">${icon('info', 16)}<span>${esc(c.erro)}</span></div>`;
-    return `<div class="sheet">${c.svg}</div>`;
+    return `<div class="sheet${c.perfil.amplo ? ' amplo' : ''}">${c.svg}</div>`;
   }
 
   /** QR avulso (só quando o QR sai separado do cartão). */
@@ -91,7 +93,7 @@ export default function cartoes(params) {
 
     const ehQr = tipo.startsWith('qr-');
     const formato = tipo.endsWith('pdf') ? 'pdf' : 'png';
-    const peca = ehQr ? qrAvulso(av) : { svg: c.svg, larguraMm: FOLHA.largura, alturaMm: FOLHA.altura };
+    const peca = ehQr ? qrAvulso(av) : { svg: c.svg, larguraMm: c.perfil.folha.largura, alturaMm: c.perfil.folha.altura };
     if (!peca) { toast('Não foi possível montar o QR Code.', 'err'); return; }
 
     const nome = ehQr
@@ -192,7 +194,7 @@ export default function cartoes(params) {
         <div class="row wrap" style="gap:8px">
           ${badge(`${av.questoes.length} questões`)}
           ${badge(`${av.layout?.num_alternativas || 5} alternativas`)}
-          ${badge(`Layout v${GEOMETRIA_VERSAO}`, 'y')}
+          ${badge(`Layout v${perfilPara(av.questoes.length).versao}`, 'y')}
         </div>` : ''}
       </div>
 

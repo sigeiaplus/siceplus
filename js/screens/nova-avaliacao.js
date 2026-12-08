@@ -1,5 +1,8 @@
 import * as store from '../store.js';
 import { el, esc, icon, toast, fmtData, fmtNota, fmtDataHora } from '../ui.js';
+import { processarCartao } from '../leitor/omr.js';
+import { carregarOpenCV } from '../leitor/opencv-loader.js';
+import { abrirCameraPrincipal, CameraErro } from '../leitor/camera.js';
 
 const ETAPAS = ['Turmas', 'Disciplinas', 'Professor', 'Dados', 'Questões', 'Revisão'];
 
@@ -25,6 +28,8 @@ export default function novaAvaliacao(params) {
     faixa_amarelo: '60',
     codigo_caderno: '',
     questoes: null,
+    // "Preencher mais tarde": salva sem exigir o gabarito de todas as questões.
+    gabaritoAdiado: false,
     salvando: false,
   };
 
@@ -57,10 +62,35 @@ export default function novaAvaliacao(params) {
       // Se a coluna não veio na leitura, não sobrescrever o que está na nuvem.
       tocaHabilidade: Object.prototype.hasOwnProperty.call(q, 'habilidade_bncc'),
     }));
+    // Avaliação salva sem gabarito continua assim ao editar (nada é exigido de novo).
+    st.gabaritoAdiado = st.questoes.some((q) => !q.gabarito && !q.anulada);
   }
 
   const turmasDisponiveis = store.turmasDoProfessor(sessao.professor_id);
   const letras = () => store.ALTERNATIVAS.slice(0, Number(st.num_alternativas));
+
+  /** Divisões do período letivo (SIDED+). Sem configuração carregada, mantém 1º–3º. */
+  function opcoesDivisao() {
+    const lista = (store.divisoes() || []).filter((d) => !d.recuperacao);
+    if (lista.length) {
+      return lista.map((d) => ({ valor: String(d.ordem), rotulo: d.nome, vigencia: vigenciaDivisao(d) }));
+    }
+    return [1, 2, 3].map((t) => ({ valor: String(t), rotulo: `${t}º trimestre`, vigencia: '' }));
+  }
+
+  function vigenciaDivisao(d) {
+    const diaMes = (v) => {
+      const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? `${m[3]}/${m[2]}` : '';
+    };
+    const ini = diaMes(d?.data_inicio), fim = diaMes(d?.data_fim);
+    return ini && fim ? `${ini} a ${fim}` : '';
+  }
+
+  function rotuloDivisao(valor) {
+    const achada = opcoesDivisao().find((d) => d.valor === String(valor));
+    return achada ? achada.rotulo : store.rotuloTrimestre(valor);
+  }
 
   /* ---------------- Questões ---------------- */
 
@@ -93,6 +123,9 @@ export default function novaAvaliacao(params) {
     ) / 100;
   }
 
+  /** Questões válidas ainda sem gabarito. */
+  const faltamGabarito = () => (st.questoes || []).filter((q) => !q.gabarito && !q.anulada).length;
+
   function erroEtapa() {
     const i = st.etapa;
     if (i === 0 && !st.turmasSel.length) return 'Selecione ao menos uma turma.';
@@ -103,8 +136,9 @@ export default function novaAvaliacao(params) {
     if (i === 3) {
       if (!st.titulo.trim()) return 'Informe o título da avaliação.';
       if (!st.data_aplicacao) return 'Informe a data de aplicação.';
-      if (st.integra_sided && store.tem('trimestre') && !['1', '2', '3'].includes(String(st.trimestre))) {
-        return 'Escolha o trimestre da avaliação: ele será usado no envio ao SIDED+.';
+      const divisoes = opcoesDivisao().map((d) => d.valor);
+      if (st.integra_sided && store.tem('trimestre') && !divisoes.includes(String(st.trimestre))) {
+        return 'Escolha a divisão (trimestre) da avaliação: ela será usada no envio ao SIDED+.';
       }
       const v = Number(st.valor_total);
       if (!(v > 0)) return 'Informe um valor total maior que zero.';
@@ -120,8 +154,10 @@ export default function novaAvaliacao(params) {
       }
     }
     if (i === 4) {
-      const semGabarito = st.questoes.filter((q) => !q.gabarito && !q.anulada).length;
-      if (semGabarito) return `Defina o gabarito de ${semGabarito} questão(ões).`;
+      const semGabarito = faltamGabarito();
+      if (semGabarito && !st.gabaritoAdiado) {
+        return `Defina o gabarito de ${semGabarito} questão(ões) ou escolha “Preencher mais tarde”.`;
+      }
       const soma = somaQuestoes();
       if (soma <= 0) return 'A soma das questões válidas deve ser maior que zero.';
       if (soma > Number(st.valor_total) + 0.01) {
@@ -267,14 +303,14 @@ export default function novaAvaliacao(params) {
 
           ${store.tem('trimestre') ? `
           <div class="field">
-            <label class="label" for="trimestre">Trimestre${st.integra_sided ? '' : ' <span class="muted small">(opcional)</span>'}</label>
+            <label class="label" for="trimestre">Divisão / trimestre${st.integra_sided ? '' : ' <span class="muted small">(opcional)</span>'}</label>
             <select id="trimestre" class="select" data-campo="trimestre" ${avEdicao && store.trimestreTravado(avEdicao) ? 'disabled' : ''}>
               <option value="" ${st.trimestre ? '' : 'selected'}>Selecione</option>
-              ${[1, 2, 3].map((t) => `<option value="${t}" ${String(t) === String(st.trimestre) ? 'selected' : ''}>${t}º trimestre</option>`).join('')}
+              ${opcoesDivisao().map((d) => `<option value="${esc(d.valor)}" ${d.valor === String(st.trimestre) ? 'selected' : ''}>${esc(d.rotulo)}${d.vigencia ? ` · ${esc(d.vigencia)}` : ''}</option>`).join('')}
             </select>
             <span class="hint">${avEdicao && store.trimestreTravado(avEdicao)
-              ? 'Já há notas enviadas ao SIDED+ desta avaliação; o trimestre não pode mais ser alterado.'
-              : 'Usado no envio ao SIDED+. Você não precisará escolher de novo na hora de enviar.'}</span>
+              ? 'Já há notas enviadas ao SIDED+ desta avaliação; a divisão não pode mais ser alterada.'
+              : `Divisões cadastradas no planejamento da escola (SIDED+), usadas no envio ao SIDED+.${store.erroDeDivisoes() ? ' Não foi possível carregar as divisões agora: usando 1º–3º trimestre.' : ''}`}</span>
           </div>` : `
           <div class="alert y">${icon('info', 16)}
             <span>O trimestre depende da coluna <span class="mono xs">trimestre</span> em
@@ -335,6 +371,20 @@ export default function novaAvaliacao(params) {
           </span>
         </div>
 
+        <div class="row wrap" style="gap:8px">
+          <button class="btn btn-outline btn-sm" type="button" data-gab-escanear>
+            ${icon('camera', 15)} Escanear gabarito
+          </button>
+          <button class="btn btn-ghost btn-sm" type="button" data-gab-mais-tarde>
+            ${st.gabaritoAdiado ? 'Preencher agora' : 'Preencher mais tarde'}
+          </button>
+        </div>
+        ${faltamGabarito() ? `<div class="alert ${st.gabaritoAdiado ? 'y' : 'warn'}">${icon('info', 16)}
+          <span>${st.gabaritoAdiado
+            ? `${faltamGabarito()} questão(ões) sem gabarito. A avaliação será salva assim: preencha depois em “Editar avaliação”.`
+            : `${faltamGabarito()} questão(ões) sem gabarito. Marque as alternativas, escaneie um gabarito ou escolha “Preencher mais tarde”.`}</span>
+        </div>` : ''}
+
         <div>
           ${avisoHabilidades()}
           ${st.questoes.map((q) => `
@@ -384,7 +434,7 @@ export default function novaAvaliacao(params) {
           <div><span class="k">Turmas</span><span class="v">${st.turmasSel.map((t) => esc(store.turma(t)?.nome || '')).join(' · ')}</span></div>
           <div><span class="k">Disciplinas</span><span class="v">${st.turmasSel.map((t) => esc(store.disciplina(store.vinculo(st.vinculos[t])?.disciplina_id)?.nome || '')).join(' · ')}</span></div>
           <div><span class="k">Aplicação</span><span class="v">${fmtData(st.data_aplicacao)}</span></div>
-          ${store.tem('trimestre') ? `<div><span class="k">Trimestre</span><span class="v">${st.trimestre ? st.trimestre + 'º' : 'não definido'}</span></div>` : ''}
+          ${store.tem('trimestre') ? `<div><span class="k">Divisão</span><span class="v">${st.trimestre ? esc(rotuloDivisao(st.trimestre)) : 'não definida'}</span></div>` : ''}
           ${store.tem('prazo') ? `<div><span class="k">Prazo de correção</span><span class="v">${st.prazo_correcao ? fmtDataHora(st.prazo_correcao) : 'sem prazo'}</span></div>` : ''}
           <div><span class="k">Valor total</span><span class="v">${fmtNota(st.valor_total)} pontos</span></div>
           <div><span class="k">Questões</span><span class="v">${st.questoes.length} · ${st.num_alternativas} alternativas</span></div>
@@ -574,6 +624,173 @@ export default function novaAvaliacao(params) {
     desenharLista();
   }
 
+  /* ---------------- Escanear gabarito ---------------- */
+
+  /**
+   * Fotografa um cartão desta avaliação com as respostas corretas marcadas e preenche
+   * o gabarito com o que o leitor óptico reconhecer (o mesmo leitor das correções).
+   * Questão que o leitor não consegue afirmar fica em branco para o professor marcar.
+   */
+  function escanearGabarito() {
+    garantirQuestoes();
+    if (!st.questoes?.length) { toast('Defina a quantidade de questões antes.', 'err'); return; }
+
+    const back = el('<div class="modal-back"><div class="modal" role="dialog" aria-modal="true" aria-label="Escanear gabarito"></div></div>');
+    const caixa = back.querySelector('.modal');
+    document.body.append(back);
+
+    let stream = null;
+    let vivo = true;
+
+    caixa.innerHTML = `
+      <div class="row between" style="align-items:flex-start">
+        <div>
+          <h2 style="margin:0">Escanear gabarito</h2>
+          <p class="xs muted" style="margin:2px 0 0">Marque as respostas corretas em um cartão desta avaliação e fotografe a folha inteira.</p>
+        </div>
+        <button class="cf-btn dark" type="button" data-gab-fechar aria-label="Fechar">${icon('close', 18)}</button>
+      </div>
+      <video data-gab-video playsinline muted autoplay style="width:100%;max-height:46dvh;border-radius:12px;background:#111"></video>
+      <p class="small" data-gab-status>Abrindo a câmera…</p>
+      <div class="btn-group">
+        <button class="btn btn-outline" type="button" data-gab-foto>Enviar foto</button>
+        <button class="btn btn-primary" type="button" data-gab-capturar disabled>Tirar foto</button>
+      </div>
+      <input type="file" accept="image/*" capture="environment" data-gab-file hidden />
+    `;
+
+    const video = caixa.querySelector('[data-gab-video]');
+    const status = caixa.querySelector('[data-gab-status]');
+    const btnCapturar = caixa.querySelector('[data-gab-capturar]');
+    const arquivo = caixa.querySelector('[data-gab-file]');
+
+    function aoTeclar(ev) { if (ev.key === 'Escape') fechar(); }
+
+    function fechar() {
+      vivo = false;
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      stream = null;
+      document.removeEventListener('keydown', aoTeclar);
+      back.remove();
+      pintar();
+    }
+
+    document.addEventListener('keydown', aoTeclar);
+    caixa.querySelector('[data-gab-fechar]').addEventListener('click', fechar);
+    back.addEventListener('click', (ev) => { if (ev.target === back) fechar(); });
+
+    function aplicarLeituras(resultado) {
+      const lidas = new Map(
+        resultado.leituras
+          .filter((l) => l.estado === 'ok' && l.detectada)
+          .map((l) => [Number(l.numero), l.detectada])
+      );
+      let preenchidas = 0;
+      st.questoes.forEach((q) => {
+        if (q.anulada) return;
+        const alt = lidas.get(Number(q.numero));
+        if (alt && letras().includes(alt)) { q.gabarito = alt; preenchidas += 1; }
+      });
+      const faltam = faltamGabarito();
+      fechar();
+      if (!preenchidas) {
+        toast('Nenhuma resposta foi reconhecida no cartão. Marque as alternativas à mão ou fotografe de novo.', 'err');
+        return;
+      }
+      toast(faltam
+        ? `Gabarito preenchido em ${preenchidas} questão(ões). ${faltam} não foram lidas: marque à mão ou escolha “Preencher mais tarde”.`
+        : `Gabarito preenchido em ${preenchidas} questão(ões).`, 'ok');
+    }
+
+    async function lerImagem(imagem) {
+      status.textContent = 'Lendo o gabarito…';
+      btnCapturar.disabled = true;
+      try {
+        const { cv } = await carregarOpenCV();
+        const resultado = await processarCartao(cv, imagem, {
+          questoes: st.questoes.map((q) => ({ numero: q.numero, anulada: !!q.anulada })),
+          numAlternativas: Number(st.num_alternativas),
+        });
+        if (!vivo) return;
+        if (!resultado.ok) {
+          status.textContent = resultado.mensagem || 'Não foi possível ler este cartão. Tente outra foto.';
+          btnCapturar.disabled = false;
+          return;
+        }
+        aplicarLeituras(resultado);
+      } catch (e) {
+        if (!vivo) return;
+        status.textContent = 'Não foi possível ler o cartão: ' + (e?.message || e);
+        btnCapturar.disabled = false;
+      }
+    }
+
+    btnCapturar.addEventListener('click', () => {
+      if (!video.videoWidth || !video.videoHeight) {
+        status.textContent = 'A câmera ainda está abrindo. Tente de novo em instantes.';
+        return;
+      }
+      const k = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(video.videoWidth * k));
+      canvas.height = Math.max(1, Math.round(video.videoHeight * k));
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dados = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      lerImagem({ data: dados.data, width: dados.width, height: dados.height });
+    });
+
+    caixa.querySelector('[data-gab-foto]').addEventListener('click', () => arquivo.click());
+    arquivo.addEventListener('change', async () => {
+      const file = arquivo.files?.[0];
+      if (!file) return;
+      status.textContent = 'Abrindo a foto…';
+      try {
+        const img = await imagemDeArquivo(file);
+        const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * k));
+        canvas.height = Math.max(1, Math.round(img.height * k));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dados = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        await lerImagem({ data: dados.data, width: dados.width, height: dados.height });
+      } catch (e) {
+        status.textContent = 'Não foi possível abrir esta foto. Tente outra.';
+      } finally {
+        arquivo.value = '';
+      }
+    });
+
+    (async () => {
+      try {
+        const r = await abrirCameraPrincipal(navigator.mediaDevices);
+        if (!vivo) { r.stream.getTracks().forEach((t) => t.stop()); return; }
+        stream = r.stream;
+        video.srcObject = stream;
+        await video.play().catch(() => {});
+        btnCapturar.disabled = false;
+        status.textContent = 'Enquadre o cartão inteiro, com os 4 quadrados pretos dos cantos.';
+      } catch (e) {
+        if (!vivo) return;
+        status.textContent = e instanceof CameraErro
+          ? e.message
+          : 'Não foi possível abrir a câmera. Use “Enviar foto”.';
+        btnCapturar.hidden = true;
+      }
+    })();
+  }
+
+  function imagemDeArquivo(file) {
+    return new Promise((ok, falha) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); ok(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); falha(new Error('Imagem inválida.')); };
+      img.src = url;
+    });
+  }
+
   /* ---------------- Render ---------------- */
 
   function pintar() {
@@ -691,6 +908,13 @@ export default function novaAvaliacao(params) {
         pintar();
       });
     });
+
+    root.querySelector('[data-gab-mais-tarde]')?.addEventListener('click', () => {
+      st.gabaritoAdiado = !st.gabaritoAdiado;
+      pintar();
+    });
+
+    root.querySelector('[data-gab-escanear]')?.addEventListener('click', () => escanearGabarito());
 
     root.querySelector('[data-voltar]')?.addEventListener('click', () => {
       if (st.etapa > 0) { st.etapa -= 1; pintar(); }

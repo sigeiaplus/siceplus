@@ -186,6 +186,8 @@ export async function salvarCache(usuarioId, dados) {
 
     // Etapa 4B: habilidades do planejamento ficam no cache para a seleção funcionar offline.
     poe('meta', 'habilidades', dados.habilidades || []);
+    // Divisões do período letivo: o seletor de trimestre também funciona offline.
+    poe('meta', 'divisoes', dados.divisoes || []);
 
     await pronto;
     return true;
@@ -201,6 +203,7 @@ export async function lerCache(usuarioId) {
   if (!meta || meta.esquema !== VERSAO_ESQUEMA || !meta.sessao || meta.sessao.usuario_id !== usuarioId) return null;
 
   const habilidades = (await ler('meta', usuarioId, 'habilidades')) || [];
+  const divisoes = (await ler('meta', usuarioId, 'divisoes')) || [];
 
   const [turmas, disciplinas, professores, turma_disciplinas, alunos, avaliacoes, questoes, resultados, participacoes] = await Promise.all(
     ['turmas', 'disciplinas', 'professores', 'turma_disciplinas', 'alunos', 'avaliacoes', 'questoes', 'resultados', 'participacoes']
@@ -225,6 +228,7 @@ export async function lerCache(usuarioId) {
       sessao: meta.sessao,
       turmas, disciplinas, professores, turma_disciplinas, alunos,
       habilidades,
+      divisoes,
       avaliacoes: avaliacoesCompletas,
       resultados,
       participacoes,

@@ -136,7 +136,7 @@ export async function carregarContexto() {
 
   const vinculos = await api(
     `turma_disciplinas?professor_id=eq.${sessao.professor_id}` +
-    '&select=id,turma_id,disciplina_id,professor_id,disciplinas(id,nome),turmas(id,nome,ano,turno,ano_serie)'
+    '&select=id,turma_id,disciplina_id,professor_id,disciplinas(id,nome),turmas(id,nome,ano,turno,ano_serie,escola_id,periodo_letivo_id)'
   ) || [];
 
   const turmasMapa = new Map();
@@ -150,7 +150,8 @@ export async function carregarContexto() {
       ano: v.turmas.ano,
       turno: v.turmas.turno,
       ano_serie: v.turmas.ano_serie,
-      escola_id: sessao.escola_id,
+      escola_id: v.turmas.escola_id || sessao.escola_id,
+      periodo_letivo_id: v.turmas.periodo_letivo_id || null,
     });
     if (v.disciplinas) disciplinasMapa.set(v.disciplina_id, { id: v.disciplinas.id, nome: v.disciplinas.nome });
     turmaDisciplinas.push({
@@ -192,6 +193,151 @@ export async function carregarContexto() {
   };
 }
 
+/* ---------------- Divisões do período letivo (mesmo caminho do SIDED+) ----------------
+   O "trimestre" de uma avaliação não é uma lista fixa de 1 a 3: vem do planejamento
+   da escola, como em avaliações e aulas do SIDED+:
+     turma → periodo_letivo_id → matrizes_curriculares (mesma escola + período)
+           → parametro_id → parametro_divisoes → divisoes
+   `ordem_divisao` é o número gravado em sicep_avaliacoes.trimestre.
+   A leitura nunca derruba o app: em caso de falha devolve lista vazia + o motivo.
+------------------------------------------------------------------------------------- */
+
+const cacheDivisoes = new Map();        // `${escola}::${periodo}` → { divisoes, erro }
+const cachePeriodoAtivo = new Map();    // escola → periodo_letivo_id | null
+
+/** Período letivo ativo da escola (usado quando a turma não tem periodo_letivo_id). */
+async function periodoAtivoDaEscola(escolaId) {
+  if (cachePeriodoAtivo.has(escolaId)) return cachePeriodoAtivo.get(escolaId);
+  let periodoId = null;
+  try {
+    const linhas = await api(
+      `periodos_letivos?escola_id=eq.${escolaId}&situacao=eq.Ativo&select=id&order=ano_administrativo.desc&limit=1`
+    ) || [];
+    periodoId = linhas[0]?.id || null;
+  } catch (e) {
+    console.warn('[SIGEIA AVALIAÇÕES] período letivo indisponível:', e.message);
+  }
+  cachePeriodoAtivo.set(escolaId, periodoId);
+  return periodoId;
+}
+
+/** Divisões cadastradas para uma escola + período letivo. */
+async function divisoesDoContexto(escolaId, periodoId) {
+  const chave = `${escolaId}::${periodoId}`;
+  if (cacheDivisoes.has(chave)) return cacheDivisoes.get(chave);
+
+  let resultado;
+  try {
+    const matrizes = await api(
+      `matrizes_curriculares?escola_id=eq.${escolaId}&periodo_letivo_id=eq.${periodoId}&select=parametro_id`
+    ) || [];
+    const parametros = [...new Set(matrizes.map((m) => m.parametro_id).filter(Boolean))];
+
+    if (!parametros.length) {
+      resultado = { divisoes: [], erro: null };
+    } else {
+      const parametrosDivisoes = await api(
+        `parametro_divisoes?parametro_id=in.(${parametros.join(',')})` +
+        '&select=divisao_id,ordem_divisao,valor_divisao,data_inicio,data_fim'
+      ) || [];
+      const ids = [...new Set(parametrosDivisoes.map((pd) => pd.divisao_id).filter(Boolean))];
+      const nomes = new Map();
+      if (ids.length) {
+        const divisoes = await api(
+          `divisoes?id=in.(${ids.join(',')})&select=id,nome,ordem,tipo,recuperacao_final,data_inicio,data_fim`
+        ) || [];
+        divisoes.forEach((d) => nomes.set(d.id, d));
+      }
+
+      const porDivisao = new Map();
+      parametrosDivisoes.forEach((pd) => {
+        const d = nomes.get(pd.divisao_id);
+        const ordem = Number(pd.ordem_divisao ?? d?.ordem);
+        if (!Number.isFinite(ordem) || ordem < 1) return;
+        const atual = porDivisao.get(pd.divisao_id);
+        if (atual) {
+          // Mesma divisão em mais de um parâmetro: mantém o valor que existir.
+          if (atual.valor == null && pd.valor_divisao != null) atual.valor = Number(pd.valor_divisao);
+          return;
+        }
+        porDivisao.set(pd.divisao_id, {
+          id: pd.divisao_id,
+          nome: String(d?.nome || `Divisão ${ordem}`).trim(),
+          ordem,
+          tipo: d?.tipo || null,
+          recuperacao: !!d?.recuperacao_final,
+          valor: pd.valor_divisao != null ? Number(pd.valor_divisao) : null,
+          // As datas do parâmetro são as que o SIDED+ usa (a divisão pode ter cadastro antigo).
+          data_inicio: pd.data_inicio || d?.data_inicio || null,
+          data_fim: pd.data_fim || d?.data_fim || null,
+        });
+      });
+
+      resultado = {
+        divisoes: [...porDivisao.values()].sort((a, b) => a.ordem - b.ordem),
+        erro: null,
+      };
+    }
+  } catch (e) {
+    console.warn('[SIGEIA AVALIAÇÕES] divisões indisponíveis:', e.message);
+    resultado = {
+      divisoes: [],
+      erro: 'Não foi possível carregar as divisões do período letivo no SIDED+.',
+    };
+  }
+
+  cacheDivisoes.set(chave, resultado);
+  return resultado;
+}
+
+/**
+ * Divisões (trimestres/bimestres) das turmas do professor, do mesmo jeito que o SIDED+
+ * em avaliações e aulas. Deduplica por `ordem_divisao`: a mesma ordem pode existir em
+ * parâmetros de escolas/períodos diferentes.
+ * @returns {Promise<{divisoes: object[], erro: string|null}>}
+ */
+export async function carregarDivisoes(turmas, escolaPadraoId = null) {
+  const contextos = [];
+  const vistos = new Set();
+
+  for (const t of turmas || []) {
+    const escolaId = t?.escola_id || escolaPadraoId;
+    if (!escolaId) continue;
+    const periodoId = t?.periodo_letivo_id || await periodoAtivoDaEscola(escolaId);
+    if (!periodoId) continue;
+    const chave = `${escolaId}::${periodoId}`;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    contextos.push({ escolaId, periodoId });
+  }
+
+  const porOrdem = new Map();
+  let erro = null;
+  const juntar = (r) => {
+    if (r.erro && !erro) erro = r.erro;
+    r.divisoes.forEach((d) => { if (!porOrdem.has(d.ordem)) porOrdem.set(d.ordem, d); });
+  };
+
+  for (const ctx of contextos) {
+    juntar(await divisoesDoContexto(ctx.escolaId, ctx.periodoId));
+  }
+
+  // Turma sem período letivo/matriz (ou escola sem divisões): usa a escola da sessão,
+  // que é a mesma que o SIDED+ usa para o professor.
+  if (!porOrdem.size && escolaPadraoId) {
+    const periodoId = await periodoAtivoDaEscola(escolaPadraoId);
+    if (periodoId) juntar(await divisoesDoContexto(escolaPadraoId, periodoId));
+  }
+
+  return { divisoes: [...porOrdem.values()].sort((a, b) => a.ordem - b.ordem), erro };
+}
+
+/** Esquece as divisões em memória (a próxima carga consulta o banco de novo). */
+export function esquecerDivisoes() {
+  cacheDivisoes.clear();
+  cachePeriodoAtivo.clear();
+}
+
 /* ---------------- Capacidades opcionais ---------------- */
 
 /**
@@ -203,6 +349,7 @@ export async function detectarRecursos() {
     prazo: false, faixas: false, anulada: false, situacao: false, status: false,
     turma_disciplina: false, revisado: false, enviado: false, trimestre: false,
     habilidade_bncc: false, habilidades: false, participacao: false,
+    atualizado: false,
   };
 
   const teste = async (path, chave) => {
@@ -229,6 +376,8 @@ export async function detectarRecursos() {
     teste('habilidades_planejamento?select=codigo', 'habilidades'),
     // Controle de presença/ausência/pendência: só liga quando a tabela existe no banco.
     teste('sicep_participacao?select=id,situacao,atualizado_em,enviado_sided_em', 'participacao'),
+    // Consulta só do que mudou: liga quando sicep_resultados tem atualizado_em (sicep-sync-tempo-real.sql).
+    teste('sicep_resultados?select=atualizado_em', 'atualizado'),
   ]);
 
   return recursos;
@@ -851,14 +1000,28 @@ export async function carregarResultados(usuarioId) {
   return linhas;
 }
 
+/** Resultados alterados desde `desde` (uma só requisição; exige a coluna atualizado_em). */
+export async function carregarResultadosAlterados(avaliacaoIds, desde) {
+  if (!avaliacaoIds.length) return [];
+  return await api(
+    `sicep_resultados?avaliacao_id=in.(${avaliacaoIds.join(',')})&atualizado_em=gte.${encodeURIComponent(desde)}`
+    + '&select=*&order=atualizado_em.asc'
+  ) || [];
+}
+
+/** Endereço e chave para o canal de tempo real. */
+export function dadosDoTempoReal() {
+  return { url: CONFIG.supabaseUrl, apikey: CONFIG.supabaseAnonKey };
+}
+
 /* ---------------- Participação (presente / ausente / pendente) ---------------- */
 
 /** Participações das avaliações do professor. Falta de linha = PENDENTE. */
-export async function carregarParticipacoes(usuarioId) {
-  const avs = await api(`sicep_avaliacoes?professor_id=eq.${usuarioId}&select=id`) || [];
-  if (!avs.length) return [];
-  const ids = avs.map((a) => a.id).join(',');
-  return await api(`sicep_participacao?avaliacao_id=in.(${ids})&select=*`) || [];
+export async function carregarParticipacoes(usuarioId, avaliacaoIds = null) {
+  // Com os ids já conhecidos, pula a consulta da lista de avaliações (1 requisição em vez de 2).
+  const lista = avaliacaoIds || (await api(`sicep_avaliacoes?professor_id=eq.${usuarioId}&select=id`) || []).map((a) => a.id);
+  if (!lista.length) return [];
+  return await api(`sicep_participacao?avaliacao_id=in.(${lista.join(',')})&select=*`) || [];
 }
 
 /**
@@ -958,6 +1121,87 @@ export async function gravarResultadoIdempotente(registro) {
   }) || [];
   // PATCH sem linha de volta = a linha sumiu entre a leitura e a gravação: recria com o mesmo id.
   return atual || salvarResultado(registro);
+}
+
+/**
+ * Grava VÁRIOS resultados da fila com poucas requisições (Etapa de otimização do envio):
+ *  1 GET dos ids que já existem + 1 GET de possíveis duplicados (mesmo aluno/avaliação, outro id)
+ *  + 1 POST em massa dos novos. Mesmas garantias de gravarResultadoIdempotente:
+ *  repetir não duplica, nunca toca em enviado_sided_em, e outro id para o mesmo aluno/avaliação/turma
+ *  vira RESULTADO_DUPLICADO só para aquele item.
+ * Devolve Map(id -> { linha } | { erro }). Falha de rede/servidor do lote inteiro lança.
+ */
+export async function gravarResultadosEmLote(registros) {
+  const saida = new Map();
+  if (!registros.length) return saida;
+
+  const existentes = new Map(
+    (await api(`sicep_resultados?id=in.(${registros.map((r) => r.id).join(',')})&select=*`) || []).map((l) => [l.id, l])
+  );
+
+  const novos = [];
+  const paraAtualizar = [];
+  registros.forEach((reg) => {
+    const porId = existentes.get(reg.id);
+    if (!porId) { novos.push(reg); return; }
+    const { id, ...corpo } = reg;
+    const mudou = Object.keys(corpo).some((k) => JSON.stringify(porId[k] ?? null) !== JSON.stringify(corpo[k] ?? null));
+    if (mudou) paraAtualizar.push(reg); else saida.set(id, { linha: porId });
+  });
+
+  // Releituras (linha já existe e mudou): caminho individual, é o caso raro.
+  await Promise.all(paraAtualizar.map(async (reg) => {
+    try { saida.set(reg.id, { linha: await gravarResultadoIdempotente(reg) }); } catch (e) { saida.set(reg.id, { erro: e }); }
+  }));
+
+  if (novos.length) {
+    const avs = [...new Set(novos.map((r) => r.avaliacao_id))].join(',');
+    const alunos = [...new Set(novos.map((r) => r.aluno_id))].join(',');
+    const outros = await api(
+      `sicep_resultados?avaliacao_id=in.(${avs})&aluno_id=in.(${alunos})&select=id,avaliacao_id,aluno_id,turma_id`
+    ) || [];
+
+    const inserir = [];
+    novos.forEach((reg) => {
+      const dup = outros.find((o) => o.id !== reg.id && o.avaliacao_id === reg.avaliacao_id
+        && o.aluno_id === reg.aluno_id && (!reg.turma_id || o.turma_id === reg.turma_id));
+      if (dup) {
+        const e = new Error('Já existe um resultado deste aluno nesta avaliação.');
+        e.codigo = 'RESULTADO_DUPLICADO';
+        e.existente = dup;
+        saida.set(reg.id, { erro: e });
+      } else inserir.push(reg);
+    });
+
+    if (inserir.length) {
+      let criadas;
+      try {
+        criadas = await inserirIdempotente('sicep_resultados', inserir);
+      } catch (e) {
+        // Corrida com outro aparelho no meio do lote: resolve um a um (cada um com seu erro).
+        if (!conflitoDeUnicidade(e)) throw e;
+        await Promise.all(inserir.map(async (reg) => {
+          try { saida.set(reg.id, { linha: await salvarResultado(reg) }); } catch (e2) { saida.set(reg.id, { erro: e2 }); }
+        }));
+        return saida;
+      }
+      const achar = (reg) => criadas.find((l) => l.id === reg.id)
+        || criadas.find((l) => l.aluno_id === reg.aluno_id && l.avaliacao_id === reg.avaliacao_id && l.turma_id === reg.turma_id);
+      await Promise.all(inserir.map(async (reg) => {
+        const linha = achar(reg);
+        if (linha) { saida.set(reg.id, { linha }); return; }
+        // ignore-duplicates: outro aparelho gravou o mesmo id entre as duas leituras.
+        try { saida.set(reg.id, { linha: await gravarResultadoIdempotente(reg) }); } catch (e) { saida.set(reg.id, { erro: e }); }
+      }));
+    }
+  }
+  return saida;
+}
+
+/** Vários scans numa só requisição. */
+export async function registrarScansEmLote(scans) {
+  if (!scans.length) return null;
+  return api('sicep_ocr_scans', { method: 'POST', body: JSON.stringify(scans) });
 }
 
 export async function registrarScan({ resultado_id, imagem_url, respostas_detectadas, confianca }) {

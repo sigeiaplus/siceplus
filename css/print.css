@@ -46,4 +46,15 @@
   }
 
   .sheet svg { width: 186mm; height: 135mm; }
+
+  /* Cartão amplo (v6): A4 retrato inteiro, sem margem. A caixa tem 1 mm a menos que a folha
+     (overflow visível) só para a impressão não abrir uma página em branco. */
+  .sheet.amplo {
+    width: 210mm;
+    max-width: 210mm;
+    height: 296mm;
+    margin: 0 auto;
+    overflow: visible;
+  }
+  .sheet.amplo svg { width: 210mm; height: 297mm; }
 }

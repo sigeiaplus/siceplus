@@ -93,7 +93,7 @@ export default function avaliacaoDetalhe(params) {
             <div class="kv-list">
               <div><span class="k">Avaliação</span><span class="v">${esc(av.titulo)}</span></div>
               <div><span class="k">Turma · Disciplina</span><span class="v">${esc(t?.nome || '—')} · ${esc(disc?.nome || '—')}</span></div>
-              <div><span class="k">Trimestre</span><span class="v">${triOk ? `${av.trimestre}º` : 'não definido'}</span></div>
+              <div><span class="k">Divisão</span><span class="v">${triOk ? esc(store.rotuloTrimestre(av.trimestre)) : 'não definido'}</span></div>
               <div><span class="k">Aguardando envio</span><span class="v">${aguardando.length}</span></div>
               <div><span class="k">Já enviadas</span><span class="v">${enviadas.length}</span></div>
               <div><span class="k">Pendentes de revisão</span><span class="v">${pendentes.length}</span></div>
@@ -141,7 +141,7 @@ export default function avaliacaoDetalhe(params) {
           <div><span class="k">Avaliação</span><span class="v">${esc(av.titulo)}</span></div>
           <div><span class="k">Turma</span><span class="v">${esc(t?.nome || '—')}</span></div>
           <div><span class="k">Disciplina</span><span class="v">${esc(disc?.nome || '—')}</span></div>
-          <div><span class="k">Trimestre</span><span class="v">${av.trimestre ? `${av.trimestre}º` : '—'}</span></div>
+          <div><span class="k">Divisão</span><span class="v">${av.trimestre ? esc(store.rotuloTrimestre(av.trimestre)) : '—'}</span></div>
         </div>`;
     }
 
@@ -155,7 +155,7 @@ export default function avaliacaoDetalhe(params) {
         <div class="row between" style="align-items:flex-start">
           <div>
             <h2 style="margin:0">Enviar notas ao SIDED+</h2>
-            <p class="xs muted" style="margin:2px 0 0">Confira o que será enviado. Só entram notas revisadas, confirmadas e ainda não enviadas.</p>
+            <p class="xs muted" style="margin:2px 0 0">Confira o que será enviado. Só entram notas confirmadas na leitura e ainda não enviadas.</p>
           </div>
           <button class="cf-btn dark" type="button" data-fechar aria-label="Fechar" ${enviando ? 'disabled' : ''}>${icon('close', 18)}</button>
         </div>
@@ -282,7 +282,8 @@ export default function avaliacaoDetalhe(params) {
               <label class="label" for="def-tri">Trimestre</label>
               <select class="select" id="def-tri" data-def-tri-sel>
                 <option value="">Selecione</option>
-                <option value="1">1º</option><option value="2">2º</option><option value="3">3º</option>
+                ${(store.divisoes() || []).filter((d) => !d.recuperacao).map((d) => `<option value="${esc(String(d.ordem))}">${esc(d.nome)}</option>`).join('')
+                  || '<option value="1">1º</option><option value="2">2º</option><option value="3">3º</option>'}
               </select>
             </div>
             <button class="btn btn-outline btn-sm" type="button" data-def-tri>Definir trimestre</button>
@@ -341,6 +342,9 @@ export default function avaliacaoDetalhe(params) {
             </tbody>
           </table>
         </div>
+        ${av.questoes.some((q) => !q.gabarito && !q.anulada) ? `<div class="alert warn" style="margin-top:10px">${icon('info', 16)}
+          <span>${av.questoes.filter((q) => !q.gabarito && !q.anulada).length} questão(ões) sem gabarito. Preencha em “Editar avaliação” antes de corrigir.</span>
+        </div>` : ''}
         <p class="xs muted" style="margin-top:10px">Questões anuladas são creditadas a todos os alunos.</p>
       </section>
     `;
@@ -352,7 +356,7 @@ export default function avaliacaoDetalhe(params) {
       b.disabled = true;
       const r = await store.definirTrimestre(av.id, tri);
       if (!r.ok) { b.disabled = false; toast(r.erro, 'err'); return; }
-      toast(`Trimestre definido: ${tri}º.`, 'ok');
+      toast(`Divisão definida: ${esc(store.rotuloTrimestre(tri))}.`, 'ok');
       pintar();
     });
 

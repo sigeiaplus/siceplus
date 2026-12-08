@@ -13,7 +13,7 @@
    ============================================================ */
 
 import {
-  FOLHA, MARCADOR, QR, MAX_COLUNAS, MAX_POR_COLUNA, centrosMarcadores, layoutCartao,
+  MARCADOR, MAX_COLUNAS, centrosMarcadores, layoutCartao, perfilPara,
 } from './geometria.js';
 import { interpretarPayload } from './qr-caderno.js';
 
@@ -22,7 +22,7 @@ const LETRAS = ['A', 'B', 'C', 'D', 'E'];
 /**
  * Layout (posição em mm de cada número e bolinha) de uma avaliação.
  * É o MESMO cálculo usado na impressão (cartao-svg.js → geometria.js).
- * Lança erro se passar de 50 questões.
+ * Lança erro se passar de 200 questões (até 50 usa o cartão v5; de 51 a 200, o v6 em A4 retrato).
  */
 export function layoutDeAvaliacao(questoes, numAlternativas = 5, grade = null) {
   return layoutCartao(questoes, numAlternativas, LETRAS.slice(0, numAlternativas), grade);
@@ -31,12 +31,19 @@ export function layoutDeAvaliacao(questoes, numAlternativas = 5, grade = null) {
 /** Letras usadas pelo cartão (A…E), na mesma ordem da impressão. */
 export const LETRAS_CARTAO = LETRAS.slice();
 
+/** Perfil (folha, QR, versão) usado quando quem chama não informa o do cartão: o compacto (v5). */
+const PERFIL_PADRAO = perfilPara(1);
+
 /** Área (mm) do QR e a área oposta (QR girado 180°), usadas para descobrir a rotação da folha. */
-const AREA_QR = { x0: QR.x, y0: QR.y, x1: QR.x + QR.lado, y1: QR.y + QR.lado };
-const AREA_OPOSTA = {
-  x0: FOLHA.largura - AREA_QR.x1, y0: FOLHA.altura - AREA_QR.y1,
-  x1: FOLHA.largura - AREA_QR.x0, y1: FOLHA.altura - AREA_QR.y0,
-};
+function areasDoQR(perfil) {
+  const { folha, qr } = perfil;
+  const AREA_QR = { x0: qr.x, y0: qr.y, x1: qr.x + qr.lado, y1: qr.y + qr.lado };
+  const AREA_OPOSTA = {
+    x0: folha.largura - AREA_QR.x1, y0: folha.altura - AREA_QR.y1,
+    x1: folha.largura - AREA_QR.x0, y1: folha.altura - AREA_QR.y0,
+  };
+  return { AREA_QR, AREA_OPOSTA };
+}
 /** Tolerâncias em função do marcador (7 mm): lado aceito de 0,74× a 1,29×. */
 const LADO_MIN_MM = MARCADOR.lado * 0.74, LADO_MAX_MM = MARCADOR.lado * 1.29;
 
@@ -260,8 +267,8 @@ function mult3(A, B) {
   return R;
 }
 
-function destinoPx() {
-  return centrosMarcadores().map((p) => ({ x: p.x * PX_POR_MM, y: p.y * PX_POR_MM }));
+function destinoPx(perfil = PERFIL_PADRAO) {
+  return centrosMarcadores(perfil.folha).map((p) => ({ x: p.x * PX_POR_MM, y: p.y * PX_POR_MM }));
 }
 
 /**
@@ -326,12 +333,16 @@ function centroLocal(cv, cinza, cx, cy, janelaMm) {
  * ou deitado) e refina a posição dos 4 marcadores já na imagem corrigida.
  * Retorna { ok, cinza: Mat, rgba: Mat, M: number[9] } — quem chama deve dar .delete() nos Mats.
  * Se os 4 marcadores não baterem com o cartão, retorna { ok: false }.
+ * `perfil` (de perfilPara(nº de questões)) diz o tamanho da folha e onde fica o QR:
+ * sem ele vale o cartão compacto (v5).
  */
-export function alinharCartao(cv, imagem, cantos) {
+export function alinharCartao(cv, imagem, cantos, perfil = PERFIL_PADRAO) {
   const { novo, guardar, limpar } = coletor(cv);
   const S = PX_POR_MM;
-  const largPx = Math.round(FOLHA.largura * S), altPx = Math.round(FOLHA.altura * S);
-  const dst = destinoPx();
+  const { folha } = perfil;
+  const { AREA_QR, AREA_OPOSTA } = areasDoQR(perfil);
+  const largPx = Math.round(folha.largura * S), altPx = Math.round(folha.altura * S);
+  const dst = destinoPx(perfil);
   const dsize = new cv.Size(largPx, altPx);
 
   try {
@@ -403,7 +414,7 @@ export function alinharCartao(cv, imagem, cantos) {
     // conferidos na foto (forma, proporção e a folha em volta), então uma medição que
     // falha aqui (reflexo, sombra, dobra, desfoque) NÃO pode mais recusar o cartão —
     // antes isso virava "os quadrados dos cantos não bateram" com a foto boa.
-    const esperados = centrosMarcadores();
+    const esperados = centrosMarcadores(folha);
     const cinza0 = aplicar(cinzaOrig, M0);
     let medidos = [], achados = 0;
     try {
@@ -581,7 +592,7 @@ export function verificarGrade(cv, cinzaAlinhada, layout, minimo = PARAMS_PADRAO
  */
 export function gradesCandidatas(n) {
   const out = [];
-  for (let rows = 1; rows <= MAX_POR_COLUNA; rows++) {
+  for (let rows = 1; rows <= perfilPara(n).maxLinhas; rows++) {
     for (let cols = 1; cols <= MAX_COLUNAS; cols++) {
       if (cols * rows >= n) out.push({ cols, rows });
     }
@@ -646,8 +657,9 @@ export function desenharRevisao(canvas, rgba, layout, leituras, larguraSaida = 7
  * procurar o QR na foto inteira, porque o cartão já está de frente e na escala certa.
  * `rgbaAlinhada` é o Mat devolvido por alinharCartao().rgba. Retorna o texto ou null.
  */
-export function lerQRNaFolha(cv, rgbaAlinhada) {
+export function lerQRNaFolha(cv, rgbaAlinhada, perfil = PERFIL_PADRAO) {
   if (!cv.QRCodeDetector) return null;
+  const QR = perfil.qr;
   const { novo, guardar, limpar } = coletor(cv);
   try {
     const S = PX_POR_MM, folga = 3;

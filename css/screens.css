@@ -72,6 +72,8 @@
   border-radius: 3px;
   overflow: hidden;
 }
+/* Cartão amplo (v6, de 51 a 200 questões): A4 retrato. */
+.sheet.amplo { aspect-ratio: 210 / 297; max-width: 420px; }
 .sheet svg { display: block; width: 100%; height: 100%; }
 
 .sheet-note { text-align: center; }
@@ -281,7 +283,7 @@ body.cam-open { overflow: hidden; overscroll-behavior: none; }
 .cam-full > img[hidden], .cam-full video[hidden] { display: none; }
 .cam-full .cf-top, .cam-full .cf-instr, .cam-full .cf-baixo, .cam-full .cf-status,
 .cam-full .cf-aviso, .cam-full .cf-escolha, .cam-full .cf-manual, .cam-full .cf-refazer,
-.cam-full .cf-caderno, .cam-full .cf-zoom { position: relative; z-index: 3; }
+.cam-full .cf-caderno { position: relative; z-index: 3; }
 
 .cf-top {
   display: flex; align-items: center; gap: 10px;
@@ -365,18 +367,6 @@ body.cam-open { overflow: hidden; overscroll-behavior: none; }
 .cf-sec.escuro { background: var(--bg); border: 1px solid var(--line-strong); color: var(--ink-2); }
 .cf-sec.forte { background: var(--y-500); border: 1px solid var(--y-500); color: var(--y-ink); font-weight: 750; }
 
-/* Zoom da câmera (1x, 2x, 3x) */
-.cf-zoom {
-  align-self: center; display: flex; gap: 4px; margin: 6px 12px 0;
-  padding: 4px; border-radius: 999px; background: rgba(20,24,29,.72);
-}
-.cf-zoom-btn {
-  min-width: 48px; min-height: 36px; padding: 0 12px;
-  border: 0; border-radius: 999px; background: transparent; color: #fff;
-  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
-}
-.cf-zoom-btn.on { background: var(--y-500); color: var(--y-ink); }
-
 .cf-baixo {
   margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 14px calc(16px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
@@ -410,6 +400,31 @@ body.cam-open { overflow: hidden; overscroll-behavior: none; }
 }
 .cf-pilha > * { pointer-events: auto; }
 .cf-pilha > [hidden] { display: none; }
+
+/* DIAGNÓSTICO (temporário): imagem enviada ao leitor + decisões da captura. */
+.cf-diag {
+  position: absolute; z-index: 8; top: calc(64px + env(safe-area-inset-top, 0px)); left: 6px; right: 6px;
+  display: flex; gap: 8px; padding: 6px; border-radius: 8px; pointer-events: none;
+  background: rgba(0,0,0,.86); color: #9ff; font: 10px/1.35 monospace; max-height: 52%; overflow: hidden;
+}
+.cf-diag[hidden] { display: none; }
+.cf-diag img { width: 34%; max-height: 100%; object-fit: contain; border: 1px solid #fff; background: #222; align-self: flex-start; }
+.cf-diag pre { margin: 0; flex: 1; white-space: pre-wrap; word-break: break-word; }
+
+/* Zoom 1x/2x/3x: flutua junto dos avisos (não mexe na moldura). O zoom é digital e a MESMA região
+   vai para a tela, a foto e a leitura (js/leitor/zoom.js). */
+.cf-zoom {
+  align-self: center; display: flex; gap: 4px; margin: 6px 12px 0;
+  padding: 4px; border-radius: 999px; background: rgba(20,24,29,.72);
+}
+.cf-zoom[hidden] { display: none; }
+.cf-zoom-btn {
+  min-width: 48px; min-height: 36px; padding: 0 12px;
+  border: 0; border-radius: 999px; background: transparent; color: #fff;
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.cf-zoom-btn.on { background: var(--y-500); color: var(--y-ink); }
+.cf-zoom-btn[disabled] { opacity: .5; cursor: not-allowed; }
 
 /* ---- Erro: trava a câmera; botão REPETIR enorme ---- */
 .cf-erro {
@@ -468,12 +483,7 @@ body.cam-open { overflow: hidden; overscroll-behavior: none; }
   .cam-full .cf-status, .cam-full .cf-aviso, .cam-full .cf-escolha, .cam-full .cf-manual, .cam-full .cf-caderno {
     margin: 6px calc(124px + env(safe-area-inset-right, 0px)) 0 calc(14px + env(safe-area-inset-left, 0px)); padding: 7px 12px; font-size: 13px;
   }
-  /* Zoom e status flutuam nas laterais para liberar o centro: a moldura fica centrada na tela. */
-  .cam-full .cf-zoom {
-    position: absolute; z-index: 3; left: calc(14px + env(safe-area-inset-left, 0px)); top: 50%; transform: translateY(-50%);
-    margin: 0; flex-direction: column;
-  }
-  .cf-zoom-btn { min-height: 32px; min-width: 44px; font-size: 12.5px; }
+  /* O status flutua na lateral para liberar o centro: a moldura fica centrada na tela. */
   .cf-pilha { left: calc(14px + env(safe-area-inset-left, 0px)); right: calc(124px + env(safe-area-inset-right, 0px)); }
   .cam-full .cf-pilha > * { margin-left: 0; margin-right: 0; }
   .cf-erro { padding-right: calc(124px + env(safe-area-inset-right, 0px)); }

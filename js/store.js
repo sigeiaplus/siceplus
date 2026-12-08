@@ -14,9 +14,11 @@ import * as nuvem from './nuvem.js';
 import * as offline from './offline/db.js';
 import * as filaSync from './offline/fila.js';
 import { configurado, CONFIG } from './config.js';
+import { iniciarTempoReal } from './realtime.js';
 
 export const ALTERNATIVAS = ['A', 'B', 'C', 'D', 'E'];
-export const MAX_QUESTOES = 50;
+// Limite único de questões (cartão compacto v5 até 50; amplo v6 até 200): vem da geometria do cartão.
+export { MAX_QUESTOES } from './leitor/geometria.js';
 
 export const SITUACOES = {
   normal: { rotulo: 'Corrigido', geraNota: true, tipo: 'ok' },
@@ -52,6 +54,8 @@ const vazio = () => ({
   avaliacoes: [],
   // Habilidades do planejamento (SIDED+), por vínculo turma × disciplina.
   habilidades: [],
+  // Divisões do período letivo (trimestres/bimestres) da escola, vindas do planejamento.
+  divisoes: [],
   resultados: [],
   // Presente/ausente/pendente por aluno e avaliação. Sem linha = PENDENTE.
   participacoes: [],
@@ -66,6 +70,8 @@ let erro = null;
 let recursos = { prazo: false, faixas: false, anulada: false, situacao: false, turma_disciplina: false, trimestre: false, habilidade_bncc: false, habilidades: false, participacao: false };
 // Motivo legível quando a leitura das habilidades falhou (RLS, tabela ausente, rede).
 let erroHabilidadesMsg = null;
+// Motivo legível quando a leitura das divisões do período letivo falhou.
+let erroDivisoesMsg = null;
 let origem = 'nuvem'; // nuvem | cache — de onde vieram os dados em memória
 let cacheEm = null;   // ISO da última cópia local usada/gravada
 let motivoCache = null;
@@ -209,6 +215,27 @@ export async function iniciar() {
           habilidades = copia?.db?.habilidades || [];
         }
       }
+      // Divisões do período letivo (mesma origem do SIDED+): o seletor de trimestre
+      // passa a listar o que a escola cadastrou, em vez de uma lista fixa de 1..3.
+      let divisoes = [];
+      let falhaDivisoes = null;
+      try {
+        const pacote = await comLimite(
+          nuvem.carregarDivisoes(ctx.turmas, ctx.sessao.escola_id),
+          LIMITE_NUVEM_MS
+        );
+        divisoes = pacote.divisoes || [];
+        if (pacote.erro) falhaDivisoes = new Error(pacote.erro);
+      } catch (e) {
+        falhaDivisoes = e;
+      }
+      if (falhaDivisoes && !divisoes.length) {
+        console.warn('[SIGEIA AVALIAÇÕES] divisões indisponíveis, usando a cópia local:', falhaDivisoes.message);
+        const copia = await offline.lerCache(usuarioId).catch(() => null);
+        divisoes = copia?.db?.divisoes || [];
+      }
+      erroDivisoesMsg = falhaDivisoes ? falhaDivisoes.message : null;
+
       const [avs, ress, parts] = await comLimite(Promise.all([
         nuvem.carregarAvaliacoes(remota.usuario_id, novosRecursos),
         nuvem.carregarResultados(remota.usuario_id),
@@ -217,6 +244,10 @@ export async function iniciar() {
       recursos = { ...novosRecursos, habilidades: !falhaHabilidades || habilidades.length > 0 };
       erroHabilidadesMsg = falhaHabilidades ? falhaHabilidades.message : null;
       db = montar(ctx, avs, ress, habilidades, parts);
+      db.divisoes = divisoes;
+      // Carga completa: a próxima consulta de atualização parte daqui.
+      cursorResultados = maiorData(ress, null);
+      incrementaisDesdeCompleta = 0;
       estado = 'pronto';
       erro = null;
       origem = 'nuvem';
@@ -241,6 +272,7 @@ export async function iniciar() {
     erro = null;
     origem = 'cache';
     erroHabilidadesMsg = null;
+    erroDivisoesMsg = null;
     cacheEm = copia.atualizado_em;
     motivoCache = falhaNuvem?.message || null;
     await aplicarFilaNoEstado();
@@ -276,6 +308,7 @@ async function gravarCacheLocal() {
     turma_disciplinas: db.turma_disciplinas,
     alunos: db.alunos,
     habilidades: db.habilidades,
+    divisoes: db.divisoes || [],
     // Avaliação ainda na fila (pendente/enviando/erro) vive na fila, não aqui — e é reaplicada ao abrir.
     avaliacoes: db.avaliacoes.filter((a) => !a.sync || a.sync === 'sincronizado').map(({ sync, erro_sync, ...resto }) => resto),
     // A cópia local só recebe o que o servidor já confirmou. Resultado ainda na fila
@@ -291,8 +324,14 @@ async function gravarCacheLocal() {
 }
 
 // Chamado depois de gravações bem-sucedidas na nuvem, para a cópia local não ficar velha.
+let temporizadorCache = null;
 function atualizarCacheLocal() {
-  gravarCacheLocal().catch(() => { /* cópia local é auxiliar */ });
+  // Uma rajada de confirmações do servidor gera UMA gravação do retrato local, não uma por item.
+  clearTimeout(temporizadorCache);
+  temporizadorCache = setTimeout(() => {
+    temporizadorCache = null;
+    gravarCacheLocal().catch(() => { /* cópia local é auxiliar */ });
+  }, 300);
 }
 
 export async function recarregar() {
@@ -509,6 +548,22 @@ export function habilidades() { return db.habilidades || []; }
 
 /** Motivo legível quando a última leitura das habilidades falhou (null quando tudo certo). */
 export function erroDeHabilidades() { return erroHabilidadesMsg; }
+
+/* ---------------- Divisões do período letivo (SIDED+) ---------------- */
+
+/** Divisões (trimestres/bimestres) cadastradas para as turmas do professor. */
+export function divisoes() { return db.divisoes || []; }
+
+/** Motivo legível quando a leitura das divisões falhou (null quando tudo certo). */
+export function erroDeDivisoes() { return erroDivisoesMsg; }
+
+/** Nome da divisão para o número gravado em `trimestre` (ex.: "1º TRIMESTRE"). */
+export function rotuloTrimestre(valor) {
+  const numero = Number(valor);
+  if (!Number.isFinite(numero) || numero <= 0) return null;
+  const achada = (db.divisoes || []).find((d) => Number(d.ordem) === numero);
+  return achada ? achada.nome : `${numero}º trimestre`;
+}
 
 /** "EF01,EF02" -> ['EF01', 'EF02'] (sem vazios e sem repetição). */
 export function codigosDeHabilidade(valor) {
@@ -997,7 +1052,7 @@ export async function salvarResultado({
 
   const existente = resultadoDoAluno(av.id, alunoId, apl.turma_id);
   // Releitura explícita (vinda de Resultados) pode substituir uma nota confirmada;
-  // a nova leitura volta para revisão e só é reenviada depois da sua confirmação.
+  // a nova leitura é conferida e confirmada na própria tela de leitura.
   if (existente && existente.status === 'confirmado' && !substituir) {
     return { ok: false, erro: 'Já existe resultado confirmado para este aluno nesta avaliação.' };
   }
@@ -1140,33 +1195,6 @@ export async function registrarSituacao({ avaliacao: av, aplicacao: apl, alunoId
 const MSG_AGUARDANDO_ENVIO = 'Este resultado ainda não chegou à nuvem (aguardando sincronização). Espere o envio terminar para continuar.';
 const aguardandoEnvio = (r) => Boolean(r?.sync) && r.sync !== 'sincronizado';
 
-export async function confirmarResultado(id) {
-  const r = db.resultados.find((x) => x.id === id);
-  if (!r) return { ok: false, erro: 'Resultado não encontrado.' };
-  if (aguardandoEnvio(r)) return { ok: false, erro: MSG_AGUARDANDO_ENVIO };
-
-  if (!recursos.status && !recursos.situacao) {
-    return { ok: false, erro: 'A coluna de status de revisão ainda não existe em sicep_resultados; nada foi alterado.' };
-  }
-
-  const agora = new Date().toISOString();
-  const patch = { status: 'confirmado' };
-  if (recursos.revisado) patch.revisado_em = agora;
-
-  try {
-    await nuvem.api(`sicep_resultados?id=eq.${r.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(patch),
-    });
-  } catch (e) {
-    return { ok: false, erro: 'Falha ao confirmar: ' + e.message };
-  }
-  r.status = 'confirmado';
-  if (recursos.revisado) r.revisado_em = agora;
-  atualizarCacheLocal();
-  return { ok: true };
-}
-
 /**
  * Exclui somente o resultado do SIGEIA AVALIAÇÕES. A nota já enviada ao SIDED+ não é
  * apagada por aqui: notas do SIDED+ podem ter sido editadas pelo professor.
@@ -1231,7 +1259,7 @@ export async function definirTrimestre(avaliacaoId, trimestre) {
   return { ok: true };
 }
 
-/** Resultados prontos para envio: revisados, confirmados, com nota e AINDA NÃO enviados. */
+/** Resultados prontos para envio: confirmados na leitura, com nota e AINDA NÃO enviados. */
 export function pendentesDeEnvio(avaliacaoId, turmaId) {
   const idsAlunos = new Set(db.alunos.filter((a) => a.turma_id === turmaId).map((a) => a.id));
   return resultadosDaAvaliacao(avaliacaoId, turmaId)
@@ -1244,7 +1272,7 @@ export function jaEnviados(avaliacaoId, turmaId) {
 }
 
 /**
- * Envia ao SIDED+ as notas revisadas e ainda não enviadas de uma avaliação em uma turma.
+ * Envia ao SIDED+ as notas confirmadas e ainda não enviadas de uma avaliação em uma turma.
  * O trimestre vem da própria avaliação (definido na criação). `resultadoIds` restringe o envio
  * (usado para tentar de novo só o que falhou).
  *
@@ -1267,7 +1295,7 @@ export async function enviarAoSided(avaliacaoId, turmaId, resultadoIds = null) {
 
   const pedidos = resultadoIds ? new Set(resultadoIds) : null;
   const lista = pendentesDeEnvio(av.id, turmaId).filter((r) => !pedidos || pedidos.has(r.id));
-  if (!lista.length) return { ok: false, erro: 'Nenhuma nota revisada, confirmada e ainda não enviada.' };
+  if (!lista.length) return { ok: false, erro: 'Nenhuma nota confirmada e ainda não enviada.' };
 
   const base = () => ({
     avaliacaoSicep: { ...av, sided_avaliacao_id: av.sided_avaliacao_id || apl.sided_avaliacao_id },
@@ -1875,6 +1903,7 @@ export async function tentarSincronizarAgora() {
   let r = await executarSincronizacao();
   // Se já havia uma sincronização em curso, ela pode ter terminado antes de ver os itens liberados.
   if (r && (await filaSync.contar(uid)).pendente) r = await executarSincronizacao();
+  await puxarAtualizacoes();
   return r;
 }
 
@@ -1884,13 +1913,143 @@ let sincronizacaoAtiva = false;
 export function ativarSincronizacao() {
   if (!sincronizacaoAtiva && typeof window !== 'undefined') {
     sincronizacaoAtiva = true;
-    window.addEventListener('online', () => { falhasSeguidas = 0; notificarFila(); sincronizarFila(); });
+    window.addEventListener('online', () => { falhasSeguidas = 0; notificarFila(); sincronizarFila(); puxarAtualizacoes(); });
+    // Atualização entre aparelhos: ao voltar para o app e a cada 30 s com o app na tela.
+    window.addEventListener('focus', () => { puxarAtualizacoes(); });
+    setInterval(() => { if (!document.hidden) puxarAtualizacoes(); }, INTERVALO_PUXAR_MS);
     window.addEventListener('offline', () => notificarFila());
     // Modo "segundo plano": ao sair da tela (minimizar, trocar de app ou de aba) envia o que ficou na fila.
-    document.addEventListener('visibilitychange', () => { if (document.hidden) sincronizarFila(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) sincronizarFila(); else puxarAtualizacoes(); });
     filaSync.aoMudar(() => { atualizarEstadoDaFila(); }); // mudanças feitas por outra aba
+    ligarTempoReal();
   }
   return sincronizarFila();
+}
+
+/* ---------------- Atualização vinda dos outros aparelhos ---------------- */
+
+const INTERVALO_PUXAR_MS = 30000;
+const COMPLETA_A_CADA = 6;     // a cada 6 consultas incrementais faz uma completa (pega exclusões)
+let puxando = null;
+let cursorResultados = null;   // maior atualizado_em já visto na nuvem (relógio do servidor)
+let incrementaisDesdeCompleta = 0;
+const maiorData = (linhas, atual) => linhas.reduce((m, l) => (l.atualizado_em && (!m || l.atualizado_em > m) ? l.atualizado_em : m), atual);
+
+/**
+ * Traz da nuvem os resultados e participações alterados em OUTROS aparelhos, sem recarregar o app
+ * (2-3 requisições, em vez das ~16 do carregamento completo). Regras de conflito:
+ *  - o que ainda está na fila deste aparelho (pendente/enviando/erro/conflito) NUNCA é sobrescrito;
+ *  - participação: vale a de `atualizado_em` mais novo;
+ *  - resultado removido em outro aparelho some daqui, exceto o que nasceu/foi gravado neste aparelho
+ *    durante a consulta.
+ * Devolve { rodou, mudou }.
+ */
+export function puxarAtualizacoes() {
+  if (puxando) return puxando;
+  puxando = (async () => {
+    const uid = db.sessao?.usuario_id;
+    if (uid == null || estado !== 'pronto' || origem !== 'nuvem') return { rodou: false, mudou: false };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return { rodou: false, mudou: false };
+
+    const idsAntes = new Set(db.resultados.map((r) => r.id));
+    // Incremental: 1 requisição por tabela, só o que mudou. Completa de vez em quando (exclusões)
+    // e sempre que ainda não há ponto de partida ou a coluna atualizado_em não existe.
+    const incremental = recursos.atualizado && cursorResultados && incrementaisDesdeCompleta < COMPLETA_A_CADA;
+    const idsAv = db.avaliacoes.filter((a) => !a.sync || a.sync === 'sincronizado').map((a) => a.id);
+    let ress; let parts;
+    try {
+      [ress, parts] = await comLimite(Promise.all([
+        incremental ? nuvem.carregarResultadosAlterados(idsAv, cursorResultados) : nuvem.carregarResultados(uid),
+        // Participação sempre completa (tabela pequena): o atualizado_em dela vem do aparelho
+        // (pode ser antigo se foi marcada offline), então não serve de ponto de partida.
+        !recursos.participacao ? Promise.resolve(null) : nuvem.carregarParticipacoes(uid, idsAv),
+      ]), LIMITE_NUVEM_MS);
+    } catch (e) {
+      console.warn('[SIGEIA AVALIAÇÕES] puxar atualizações:', e?.message || e);
+      return { rodou: false, mudou: false };
+    }
+
+    const ctx = {
+      sessao: { usuario_id: db.sessao.usuario_id, professor_id: db.sessao.professor_id, nome: db.sessao.nome, role: db.sessao.perfil, escola_id: db.sessao.escola_id },
+      escolaNome: db.sessao.escola,
+      turmas: db.turmas, disciplinas: db.disciplinas, professores: db.professores,
+      turma_disciplinas: db.turma_disciplinas, alunos: db.alunos,
+    };
+    const remoto = montar(ctx, db.avaliacoes, ress, db.habilidades, parts || []);
+    const aberto = (x) => Boolean(x.sync) && x.sync !== 'sincronizado';
+    let mudou = false;
+
+    const remotosPorId = new Map(remoto.resultados.map((r) => [r.id, r]));
+    if (!incremental) { // só a consulta completa enxerga exclusões feitas em outro aparelho
+      const antes = db.resultados.length;
+      db.resultados = db.resultados.filter((l) => remotosPorId.has(l.id) || aberto(l) || l.sync || !idsAntes.has(l.id));
+      if (db.resultados.length !== antes) mudou = true;
+    }
+
+    const CAMPOS = ['nota', 'status', 'situacao', 'percentual', 'enviado_em', 'revisado_em', 'respostas', 'turma_id'];
+    remoto.resultados.forEach((r) => {
+      const l = db.resultados.find((x) => x.id === r.id);
+      if (!l) { db.resultados.unshift(r); mudou = true; return; }
+      if (aberto(l)) return;
+      if (CAMPOS.some((k) => JSON.stringify(l[k] ?? null) !== JSON.stringify(r[k] ?? null))) { Object.assign(l, r); mudou = true; }
+    });
+
+    if (parts) {
+      remoto.participacoes.forEach((p) => {
+        const l = db.participacoes.find((x) => chaveParticipacao(x) === chaveParticipacao(p));
+        if (!l) { db.participacoes.push(p); mudou = true; return; }
+        if (aberto(l)) return;
+        if ((p.atualizado_em || '') > (l.atualizado_em || '') || (p.enviado_em || null) !== (l.enviado_em || null)) {
+          Object.assign(l, p); mudou = true;
+        }
+      });
+    }
+
+    cursorResultados = maiorData(ress, cursorResultados);
+    incrementaisDesdeCompleta = incremental ? incrementaisDesdeCompleta + 1 : 0;
+
+    if (mudou) { atualizarCacheLocal(); notificarFila(); }
+    return { rodou: true, mudou, incremental: Boolean(incremental) };
+  })().finally(() => { puxando = null; });
+  return puxando;
+}
+
+/* ---------------- Tempo real ---------------- */
+
+let canalTempoReal = null;
+let situacaoTempoReal = 'desligado';
+let temporizadorEvento = null;
+export function estadoDoTempoReal() { return situacaoTempoReal; }
+
+/** O canal só avisa; o dado vem da consulta incremental (que respeita pendências e conflitos). */
+function aoEventoRemoto(ev) {
+  if (estado !== 'pronto') return;
+  if (ev.tabela === 'sicep_resultados' && ev.tipo === 'DELETE') {
+    const i = db.resultados.findIndex((r) => r.id === ev.id);
+    if (i >= 0 && !(db.resultados[i].sync && db.resultados[i].sync !== 'sincronizado')) {
+      db.resultados.splice(i, 1);
+      atualizarCacheLocal();
+      notificarFila();
+    }
+    return;
+  }
+  const av = ev.linha?.avaliacao_id;
+  if (av && !db.avaliacoes.some((a) => a.id === av)) return; // de outro professor
+  clearTimeout(temporizadorEvento);
+  temporizadorEvento = setTimeout(() => {
+    // Se já há uma consulta em curso, ela pode ter começado antes deste evento: refaz depois dela.
+    (puxando ? puxando.then(() => puxarAtualizacoes()) : puxarAtualizacoes()).catch(() => { /* reserva: consulta periódica */ });
+  }, 400);
+}
+
+function ligarTempoReal() {
+  if (canalTempoReal || !configurado()) return;
+  canalTempoReal = iniciarTempoReal({
+    ...nuvem.dadosDoTempoReal(),
+    tabelas: ['sicep_resultados', 'sicep_participacao'],
+    aoEvento: aoEventoRemoto,
+    aoEstado: (e) => { situacaoTempoReal = e; notificarFila(); },
+  });
 }
 
 /** Itens da fila ainda não enviados, para o painel (com nomes para leitura humana). Uma avaliação = uma linha. */

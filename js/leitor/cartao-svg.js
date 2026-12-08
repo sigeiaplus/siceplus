@@ -6,7 +6,8 @@
    fonte usada pelo leitor (leitor.js). O cabeçalho e o rodapé são apenas
    desenho: não deslocam a grade.
 
-   Layout v5 (compacto, paisagem): faixa lateral com a numeração, bolinhas
+   Layout v5 (até 50 questões, paisagem 186 × 135 mm) e v6 (51 a 200 questões,
+   A4 retrato 210 × 297 mm, sempre 5 colunas): faixa lateral com a numeração, bolinhas
    vazias alinhadas, A B C D no cabeçalho de cada coluna, linhas pontilhadas
    entre as questões e QR Code no rodapé.
    O cartão não exibe a marca SIGEIA AVALIAÇÕES: só escola, aluno, turma, avaliação
@@ -23,7 +24,7 @@
                         para ser colado/impresso na prova.
    ============================================================ */
 
-import { FOLHA, MARCADOR, QR, REGIAO, GEOMETRIA_VERSAO, layoutCartao } from './geometria.js';
+import { MARCADOR, QR, layoutCartao } from './geometria.js';
 
 const TINTA = '#101318';
 const CINZA = '#5A6272';
@@ -43,13 +44,13 @@ function caber(texto, larguraMm, corpo) {
 }
 
 /** QR como retângulos, preenchendo exatamente o quadrado QR da geometria. */
-function qrModulos(qr) {
+function qrModulos(qr, area = QR) {
   const n = qr.getModuleCount();
-  const m = QR.lado / n;
+  const m = area.lado / n;
   let d = '';
   for (let r = 0; r < n; r++) {
     for (let c = 0; c < n; c++) {
-      if (qr.isDark(r, c)) d += `M${(QR.x + c * m).toFixed(3)} ${(QR.y + r * m).toFixed(3)}h${(m + 0.01).toFixed(3)}v${(m + 0.01).toFixed(3)}h-${(m + 0.01).toFixed(3)}z`;
+      if (qr.isDark(r, c)) d += `M${(area.x + c * m).toFixed(3)} ${(area.y + r * m).toFixed(3)}h${(m + 0.01).toFixed(3)}v${(m + 0.01).toFixed(3)}h-${(m + 0.01).toFixed(3)}z`;
     }
   }
   return `<path d="${d}" fill="#000"/>`;
@@ -103,7 +104,7 @@ function campo(x, y, w, rotulo, valor, { linha = true, corpo = 3.2 } = {}) {
  */
 export function montarCartaoSvg(d) {
   const L = layoutCartao(d.questoes, d.letras.length, d.letras);
-  const { largura: W, altura: H } = FOLHA;
+  const { largura: W, altura: H } = L.folha;
   const { lado, recuo } = MARCADOR;
   const f = (v) => +v.toFixed(3);
   const completo = d.modo !== 'gabarito';
@@ -116,19 +117,21 @@ export function montarCartaoSvg(d) {
 
   /* ---------- Identificação (não entra na grade: a grade vem de layoutCartao) ---------- */
   const X = 12, XF = W - 12, WCAB = XF - X;
+  // Na folha A4 (v6) a identificação ganha a largura extra; no v5 as medidas não mudam.
+  const ex = W - 186;
   const cab = !completo ? '' : `
-    ${campo(X, 16, 88, 'ALUNO(A)', '', { corpo: 3.4 })}
-    ${campo(X + 92, 16, 32, 'TURMA', d.turma)}
-    ${campo(X + 128, 16, WCAB - 128, 'DATA', d.data)}
-    ${campo(X, 24.2, 58, 'AVALIAÇÃO', d.avaliacao)}
-    ${campo(X + 62, 24.2, 40, 'DISCIPLINA', d.disciplina)}
-    ${campo(X + 106, 24.2, WCAB - 106, 'ESCOLA', d.escola)}
+    ${campo(X, 16, 88 + ex * 0.5, 'ALUNO(A)', '', { corpo: 3.4 })}
+    ${campo(X + 92 + ex * 0.5, 16, 32 + ex * 0.2, 'TURMA', d.turma)}
+    ${campo(X + 128 + ex * 0.7, 16, WCAB - 128 - ex * 0.7, 'DATA', d.data)}
+    ${campo(X, 24.2, 58 + ex * 0.3, 'AVALIAÇÃO', d.avaliacao)}
+    ${campo(X + 62 + ex * 0.3, 24.2, 40 + ex * 0.3, 'DISCIPLINA', d.disciplina)}
+    ${campo(X + 106 + ex * 0.6, 24.2, WCAB - 106 - ex * 0.6, 'ESCOLA', d.escola)}
     <line x1="${X}" y1="30.4" x2="${XF}" y2="30.4" stroke="${TINTA}" stroke-width="0.35"/>`;
 
-  const qr = qrJunto ? (d.qr ? qrModulos(d.qr) : '') : '';
+  const qr = qrJunto ? (d.qr ? qrModulos(d.qr, L.qr) : '') : '';
 
   /* ---------- Colunas: A B C D no topo, faixa de numeração, linhas pontilhadas ---------- */
-  const yTopo = REGIAO.y0;
+  const yTopo = L.regiao.y0;
   const corpoLetraTopo = 3.1;
   const topoColuna = (faixa) => faixa.letras.map((l) => `
     <text x="${f(l.x)}" y="${f(yTopo - 1.7)}" font-size="${corpoLetraTopo}" font-weight="700" text-anchor="middle" fill="${CINZA}" ${FONTE}>${esc(l.alt)}</text>`).join('');
@@ -161,7 +164,7 @@ export function montarCartaoSvg(d) {
     <text x="${f(n.x + n.w + 3)}" y="${f(n.y + 0.8)}" font-size="2.2" fill="#8A9099" ${FONTE}>ANULADA</text>`).join('');
 
   /* ---------- Rodapé: instruções, caderno e QR Code ---------- */
-  const yR = REGIAO.y1;
+  const yR = L.rodapeY;
   const rodape = !completo ? '' : `
     <line x1="${X}" y1="${yR + 1.6}" x2="${XF}" y2="${yR + 1.6}" stroke="${LINHA}" stroke-width="0.25"/>
     <text x="${X}" y="${yR + 6.2}" font-size="2.2" fill="${CINZA}" ${FONTE}>Preencha UMA única alternativa por questão,</text>
@@ -173,7 +176,7 @@ export function montarCartaoSvg(d) {
       <text x="125" y="${yR + 13.2}" font-size="5.2" font-weight="700" text-anchor="middle" fill="${TINTA}" ${FONTE}>${esc(String(d.caderno || 'A').slice(0, 2))}</text>
     </g>
     <text x="${X}" y="${yR + 20.2}" font-size="1.9" fill="#8A9099" ${FONTE}>${esc(codigoRotulo(d.codigo))}</text>
-    <text x="${X}" y="${yR + 23.4}" font-size="1.9" fill="#8A9099" ${FONTE}>Layout v${GEOMETRIA_VERSAO} · ${L.numeros.length} questões · ${d.letras.length} alternativas</text>`;
+    <text x="${X}" y="${yR + 23.4}" font-size="1.9" fill="#8A9099" ${FONTE}>Layout v${L.versao} · ${L.numeros.length} questões · ${d.letras.length} alternativas</text>`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}mm" height="${H}mm" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Cartão de respostas">
   <rect width="${W}" height="${H}" fill="#fff"/>

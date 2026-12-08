@@ -104,51 +104,6 @@ export function escolherPrincipal(dispositivos) {
 
 const pixels = (s) => (s && s.width && s.height ? s.width * s.height : 0);
 
-/** Zoom máximo oferecido na interface. */
-export const ZOOM_MAX = 3;
-
-/** Faixa de zoom que a câmera aberta aceita (null = o navegador não deixa controlar). */
-export function limitesZoom(track) {
-  const cap = track && track.getCapabilities ? track.getCapabilities() : null;
-  const c = cap && cap.zoom;
-  if (!c || typeof c.min !== 'number' || typeof c.max !== 'number' || !(c.max > c.min)) return null;
-  const set = track.getSettings ? track.getSettings() : {};
-  return {
-    min: c.min,
-    max: c.max,
-    passo: c.step || 0.1,
-    atual: typeof set.zoom === 'number' ? set.zoom : c.min,
-  };
-}
-
-/**
- * Aplica um zoom (1x = mais aberto que o aparelho permite, no mínimo; até ZOOM_MAX).
- * Devolve o valor efetivo ou null quando a câmera não aceita zoom.
- */
-export async function aplicarZoom(track, fator) {
-  const lim = limitesZoom(track);
-  if (!lim || !track.applyConstraints) return null;
-  const alvo = Math.min(lim.max, Math.max(lim.min, Number(fator) || 1));
-  try {
-    await track.applyConstraints({ advanced: [{ zoom: alvo }] });
-  } catch (_) {
-    try { await track.applyConstraints({ zoom: alvo }); } catch (__) { return null; }
-  }
-  const set = track.getSettings ? track.getSettings() : {};
-  return typeof set.zoom === 'number' ? set.zoom : alvo;
-}
-
-/**
- * Volta ao enquadramento mais aberto possível (~1x). É o que corrige a impressão de
- * "já abriu em 2x": o zoom é aplicado DEPOIS de escolher a resolução de vídeo, porque
- * trocar a resolução pode mudar o recorte do sensor.
- */
-export async function zerarZoom(track) {
-  const lim = limitesZoom(track);
-  if (!lim) return null;
-  return aplicarZoom(track, Math.max(lim.min, 1));
-}
-
 /** Sobe a resolução até o máximo que a câmera informa, mantendo o melhor resultado. */
 async function subirResolucao(track) {
   const cap = track.getCapabilities ? track.getCapabilities() : null;
@@ -256,10 +211,7 @@ async function abrirEscolha(md, escolha, maximaConhecida) {
     previa = await reduzirParaPrevia(track);
   }
 
-  // Zoom por ÚLTIMO (mexer na resolução depois dele muda o recorte do sensor).
-  const zoomInicial = await zerarZoom(track);
-  await fixarFoco(track, zoomInicial);
-  const zoomLimites = limitesZoom(track);
+  await fixarFoco(track);
 
   return {
     stream,
@@ -272,11 +224,6 @@ async function abrirEscolha(md, escolha, maximaConhecida) {
       altura: previa.altura || maxima.altura,
       maxima,
       previa,
-      zoomAjustado: zoomInicial != null,
-      zoom: zoomInicial,
-      zoomLimites: zoomLimites ? { min: zoomLimites.min, max: zoomLimites.max, passo: zoomLimites.passo } : null,
-      // O aparelho pode não deixar ir mais aberto que isto (aí não há 1x real).
-      zoomPiso: zoomLimites ? Math.max(zoomLimites.min, 1) : null,
     },
   };
 }
@@ -324,7 +271,7 @@ export async function abrirCameraPrincipal(md) {
  * Tamanho da PRÉ-VISUALIZAÇÃO na proporção do SENSOR (normalmente 4:3), sempre deitado.
  * Antes a prévia pedia a proporção da tela (9:16): o aparelho devolvia 16:9 (1920x1080), que usa
  * só uma faixa do sensor. A foto sai em 4:3 e mostrava MAIS que a prévia (por isso "abre mais"),
- * e o zoom digital ampliava uma imagem pequena. Com a proporção do sensor, prévia e foto têm o
+ * e a prévia tinha menos pixels. Com a proporção do sensor, prévia e foto têm o
  * mesmo enquadramento e a prévia tem mais pixels.
  */
 export function tamanhoPrevia(maxima) {
@@ -337,15 +284,13 @@ export function tamanhoPrevia(maxima) {
   return { largura: maior, altura: menor, razao };
 }
 
-/** Pede foco contínuo (se a câmera tiver), mantendo o zoom da lente. Falha em silêncio. */
-async function fixarFoco(track, zoom) {
+/** Pede foco contínuo (se a câmera tiver). Falha em silêncio. */
+async function fixarFoco(track) {
   try {
     const cap = track.getCapabilities ? track.getCapabilities() : null;
     const modos = cap && cap.focusMode;
     if (!modos || !modos.includes('continuous')) return;
-    const adv = [{ focusMode: 'continuous' }];
-    if (typeof zoom === 'number') adv.push({ zoom });
-    await track.applyConstraints({ advanced: adv });
+    await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
   } catch (_) { /* sem foco contínuo: segue com o padrão do aparelho */ }
 }
 

@@ -4,11 +4,14 @@ import {
   barraDesempenho, desempenhoTexto,
 } from '../ui.js';
 import { carregarOpenCV, precarregarOpenCV } from '../leitor/opencv-loader.js';
-import { abrirCameraPrincipal, CameraErro, prepararCaptura, fotoEmAlta, tamanhoPrevia, ZOOM_MAX } from '../leitor/camera.js';
+import { abrirCameraPrincipal, CameraErro, prepararCaptura, fotoEmAlta, tamanhoPrevia } from '../leitor/camera.js';
+import { escolherEnquadre, retanguloDoRecorte, cinzaNormalizado, erroEntreGrades } from '../leitor/enquadre.js';
+import { NIVEIS_ZOOM, limitarZoom, transformeDoZoom, regiaoVisivel, regiaoEmOutroQuadro } from '../leitor/zoom.js';
 import { codigoDe, igual, decidirQR, mensagemPrazoVencido, validarAssociacao as validarAssoc } from '../leitor/associacao.js';
 import { codigoDoQR } from '../leitor/qr-caderno.js';
 import { lerQR, desenharRevisao } from '../leitor/leitor.js';
 import { calcularMoldura } from '../leitor/moldura.js';
+import { perfilPara } from '../leitor/geometria.js';
 import { processarCartao, carregarParametros, salvarParametros, restaurarParametros, descreverCartao } from '../leitor/omr.js';
 
 let stream = null;
@@ -141,14 +144,16 @@ export default function leitura(params) {
       <div class="cf-alvo" data-cf-alvo>
         <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span><!-- só no passo do QR; no cartão o CSS os esconde -->
       </div>
-      <div class="cf-zoom" data-cf-zoom hidden role="group" aria-label="Zoom da câmera"></div>
       <!-- Avisos flutuam num bloco próprio, perto dos botões: aparecer ou sumir NÃO mexe na moldura. -->
       <div class="cf-pilha">
         <div class="cf-status" data-cf-status></div>
         <div class="cf-aviso" data-cf-aviso hidden></div>
         <div class="cf-escolha" data-cf-escolha hidden></div>
         <div class="cf-caderno" data-cf-caderno hidden></div>
+        <div class="cf-zoom" data-cf-zoom hidden role="group" aria-label="Zoom da câmera"></div>
       </div>
+      <!-- DIAGNÓSTICO (temporário): a imagem exata entregue ao leitor + o que o app decidiu. -->
+      <div class="cf-diag" data-cf-diag hidden><img data-cf-diag-img alt="" /><pre data-cf-diag-txt></pre></div>
       <!-- Erro: trava a câmera e pede UMA ação, grande. -->
       <div class="cf-erro" data-cf-erro hidden role="alertdialog" aria-live="assertive">
         <div class="cfe-card">
@@ -192,7 +197,7 @@ export default function leitura(params) {
     aberto: false, passo: 'qr', cv: null, cvErro: null, camErro: null,
     marc: 0, ocupacao: null, ocupado: false, processando: false, capturando: false,
     aviso: null, erro: null, escolha: null, escolhaCartao: null, timer: null, camInfo: null,
-    zoom: 1,               // recorte no centro: 1x é exatamente o que aparece na tela
+    zoom: 1,               // zoom digital: a tela, a foto e a leitura usam a MESMA região (js/leitor/zoom.js)
     caderno: null,         // { av, cartao } aguardando a confirmação do professor
     digitando: false,      // painel "Digitar código do caderno" aberto
   };
@@ -200,21 +205,121 @@ export default function leitura(params) {
   const congeloCanvas = document.createElement('canvas');
   const quadroCanvas = document.createElement('canvas');
   const quadroCtx = quadroCanvas.getContext('2d', { willReadFrequently: true });
+  // Cópia do que a tela mostrava no instante do disparo (foto com zoom): referência para conferir a
+  // foto em alta resolução e plano B. Canvas próprio para a alta não sobrescrevê-la.
+  const planoBCanvas = document.createElement('canvas');
+  const planoBCtx = planoBCanvas.getContext('2d', { willReadFrequently: true });
+
+  /* ---- DIAGNÓSTICO (temporário) ---- */
+  const BUILD_DIAG = 'diag-1';
+  let diagLinhas = [];
+  const anotar = (...p) => {
+    diagLinhas.push(p.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : String(x))).join(' '));
+  };
+  function mostrarDiag() {
+    $cf('[data-cf-diag-txt]').textContent = diagLinhas.join('\n');
+    const src = $cf('[data-cf-img]').src;
+    $cf('[data-cf-diag-img]').src = src || '';
+    $cf('[data-cf-diag]').hidden = false;
+  }
 
   /** Quadro atual do vídeo como ImageData-like, reduzido para `maxLado` quando necessário. */
   function quadroDoVideo(maxLado) {
     const w = video.videoWidth, h = video.videoHeight;
     if (!w || !h) return null;
-    // Zoom digital: recorta o centro do quadro — a foto passa a ser exatamente o que se vê.
-    const z = ov.zoom > 1 ? Number(ov.zoom) : 1;
-    console.info('[zoom] recorte', { ovZoom: ov.zoom, z, w, h });   // DIAGNÓSTICO (remover depois)
-    const sw = Math.round(w / z), sh = Math.round(h / z);
-    const sx = Math.round((w - sw) / 2), sy = Math.round((h - sh) / 2);
-    const k = Math.min(1, maxLado / Math.max(sw, sh));
-    quadroCanvas.width = Math.round(sw * k);
-    quadroCanvas.height = Math.round(sh * k);
-    quadroCtx.drawImage(video, sx, sy, sw, sh, 0, 0, quadroCanvas.width, quadroCanvas.height);
+    const k = Math.min(1, maxLado / Math.max(w, h));
+    quadroCanvas.width = Math.round(w * k);
+    quadroCanvas.height = Math.round(h * k);
+    quadroCtx.drawImage(video, 0, 0, w, h, 0, 0, quadroCanvas.width, quadroCanvas.height);
     const id = quadroCtx.getImageData(0, 0, quadroCanvas.width, quadroCanvas.height);
+    return { data: id.data, width: id.width, height: id.height, canvas: quadroCanvas };
+  }
+
+  /* ---- foto de alta resolução com o MESMO enquadramento da prévia ----
+   * O takePhoto de vários celulares sai mais aberto (tipo 0.5x) que a prévia mostrada em 1x.
+   * Comparamos a foto com um quadro da prévia no instante do disparo e, se ela for mais aberta,
+   * recortamos o centro certo (js/leitor/enquadre.js). Se já for igual, nada muda. */
+  const GRADE_ENQUADRE = 64;
+  const amostraCanvas = document.createElement('canvas');
+  const amostraCtx = amostraCanvas.getContext('2d', { willReadFrequently: true });
+
+  function cinzaDaRegiao(origem, sx, sy, sw, sh, gw, gh) {
+    amostraCanvas.width = gw;
+    amostraCanvas.height = gh;
+    amostraCtx.drawImage(origem, sx, sy, sw, sh, 0, 0, gw, gh);
+    return cinzaNormalizado(amostraCtx.getImageData(0, 0, gw, gh).data, gw * gh);
+  }
+
+  /** Gira a grade em 90° (sentido 1 = horário, -1 = anti-horário). */
+  function girarGrade(g, gw, gh, sentido) {
+    const out = new Float32Array(gw * gh);
+    for (let y = 0; y < gh; y += 1) {
+      for (let x = 0; x < gw; x += 1) {
+        const x2 = sentido > 0 ? gh - 1 - y : y;
+        const y2 = sentido > 0 ? x : gw - 1 - x;
+        out[y2 * gh + x2] = g[y * gw + x];
+      }
+    }
+    return { g: out, gw: gh, gh: gw, razao: gh / gw };
+  }
+
+  /**
+   * Quadro inteiro da prévia, pequeno, para comparar com a foto.
+   * Vem nas três orientações: o sensor entrega a prévia deitada e a foto do ImageCapture pode
+   * sair em pé (ou girada), e a comparação só vale entre grades na mesma orientação.
+   */
+  function previaParaComparar() {
+    const w = video.videoWidth, h = video.videoHeight;
+    if (!w || !h) return null;
+    const gw = GRADE_ENQUADRE;
+    const gh = Math.max(8, Math.round(gw * h / w));
+    try {
+      const g = cinzaDaRegiao(video, 0, 0, w, h, gw, gh);
+      return { variantes: [{ g, gw, gh, razao: w / h }, girarGrade(g, gw, gh, 1), girarGrade(g, gw, gh, -1)] };
+    } catch (_) { return null; }
+  }
+
+  /**
+   * Recorta a foto no enquadramento da prévia (quando a foto do sensor sai mais aberta) e limita
+   * o tamanho final. Devolve null quando NÃO é possível confirmar que o resultado tem o mesmo
+   * enquadramento da tela: aí quem chama captura o quadro do vídeo, que é sempre o que se vê.
+   */
+  function ajustarAoEnquadre(foto, previa) {
+    if (!foto || !foto.canvas || !previa) return null;
+    const W = foto.width, H = foto.height;
+    let r = null;
+    try {
+      let melhor = null;
+      previa.variantes
+        .filter((v) => (W > H) === (v.razao > 1))   // a comparação só vale na mesma orientação
+        .forEach((v) => {
+          const dec = escolherEnquadre(v.g, (esc, dx, dy) => {
+            const q = retanguloDoRecorte(W, H, v.razao, esc, dx, dy);
+            return cinzaDaRegiao(foto.canvas, q.x, q.y, q.w, q.h, v.gw, v.gh);
+          });
+          console.info('[enquadre]', { razao: +v.razao.toFixed(2), recortar: dec.recortar, escala: dec.escala, dx: dec.dx, dy: dec.dy, erroInteira: +dec.erroInteira.toFixed(3), erroMelhor: +dec.erroMelhor.toFixed(3) });   // DIAGNÓSTICO
+          anotar('enquadre foto/prévia: recortar', dec.recortar, 'escala', dec.escala, 'erro inteira', +dec.erroInteira.toFixed(2), 'melhor', +dec.erroMelhor.toFixed(2));
+          if (!melhor || dec.erroInteira < melhor.dec.erroInteira) melhor = { dec, v };
+        });
+      if (!melhor) return null;
+      if (melhor.dec.recortar) {
+        r = retanguloDoRecorte(W, H, melhor.v.razao, melhor.dec.escala, melhor.dec.dx, melhor.dec.dy);
+      } else if (melhor.dec.erroMelhor < 0.06) {
+        r = { x: 0, y: 0, w: W, h: H };   // a foto já sai igual à prévia: usa inteira (mais nítida)
+      } else {
+        return null;   // enquadramento da foto desconhecido: melhor capturar do próprio vídeo
+      }
+    } catch (e) { console.warn('[SIGEIA AVALIAÇÕES] enquadre:', e); return null; }
+    const k = Math.min(1, MAX_LADO_FOTO / Math.max(r.w, r.h));
+    if (r.w === W && r.h === H && k === 1) return foto;
+    const tmp = document.createElement('canvas');
+    tmp.width = Math.round(r.w * k);
+    tmp.height = Math.round(r.h * k);
+    tmp.getContext('2d').drawImage(foto.canvas, r.x, r.y, r.w, r.h, 0, 0, tmp.width, tmp.height);
+    quadroCanvas.width = tmp.width;
+    quadroCanvas.height = tmp.height;
+    quadroCtx.drawImage(tmp, 0, 0);
+    const id = quadroCtx.getImageData(0, 0, tmp.width, tmp.height);
     return { data: id.data, width: id.width, height: id.height, canvas: quadroCanvas };
   }
 
@@ -262,15 +367,10 @@ export default function leitura(params) {
       const r = await abrirCameraPrincipal(navigator.mediaDevices);
       stream = r.stream;
       ov.camInfo = r.info;
-      // Zoom sempre digital (recorte no centro da prévia): o zoom da lente parte de um valor
-      // que não corresponde ao que aparece na tela, e os rótulos 1x/2x/3x saíam trocados.
-      ov.zoom = 1;
+      ov.zoom = 1;               // câmera nova abre sem zoom (o zoom é digital: ver js/leitor/zoom.js)
       atualizarZoomPrevia();
       console.info('[SIGEIA AVALIAÇÕES] câmera:', r.info.label, r.info.largura + 'x' + r.info.altura,
-        '(' + r.info.confianca + ')', 'zoom', r.info.zoom, 'de', r.info.zoomLimites);
-      if (r.info.zoomPiso > 1.01) {
-        avisoTemporario(`Este aparelho não deixa a câmera mais aberta que ${String(r.info.zoomPiso).replace('.', ',')}x — afaste o celular para enquadrar o cartão inteiro.`, 6000);
-      }
+        '(' + r.info.confianca + ')');
     } catch (e) {
       stream = null;
       ov.camErro = e instanceof CameraErro ? e.message : mensagemCamera(e);
@@ -331,7 +431,7 @@ export default function leitura(params) {
 
     const barraEl = $cf('.cf-baixo');
     // Só entra o que está realmente visível: um card escondido não pode encolher a moldura.
-    const topoPilha = ['.cf-instr', '[data-cf-zoom]']   // avisos/erros flutuam: nunca mexem na moldura
+    const topoPilha = ['.cf-instr']   // avisos/erros flutuam: nunca mexem na moldura
       .map((s) => $cf(s))
       .filter((e) => e && !e.hidden && e.getClientRects().length && getComputedStyle(e).position !== 'absolute')   // flutuantes (tela deitada) não empurram a moldura
       .reduce((m, e) => Math.max(m, e.getBoundingClientRect().bottom), 0);
@@ -339,8 +439,16 @@ export default function leitura(params) {
     const lateral = getComputedStyle(barraEl).position === 'absolute';
     cf.style.setProperty('--cf-base', (lateral ? 12 : Math.max(12, Math.round(area.bottom - barraEl.getBoundingClientRect().top + 10))) + 'px');
 
+    // A moldura segue a folha da avaliação: paisagem (v5, até 50 questões) ou A4 retrato (v6).
+    let proporcao;
+    try {
+      const avAtual = avaliacao();
+      if (avAtual) { const f = perfilPara(avAtual.questoes.length).folha; proporcao = f.largura / f.altura; }
+    } catch (_) { /* avaliação ainda não escolhida: moldura padrão */ }
+
     const m = calcularMoldura({
       area,
+      proporcao,
       video: { w: video.videoWidth, h: video.videoHeight },
       barra: barraEl.getBoundingClientRect(),
       barraLateral: getComputedStyle(barraEl).position === 'absolute',
@@ -385,8 +493,6 @@ export default function leitura(params) {
     } catch (_) { return; }
     const s = track.getSettings ? track.getSettings() : {};
     ov.camInfo.previa = { largura: s.width || alvo.largura, altura: s.height || alvo.altura };
-    // Trocar a resolução muda o quadro: o zoom é recorte no CSS, só precisa ser reaplicado.
-    atualizarZoomPrevia();
     ajustarAlvoDepois();
   }
 
@@ -402,7 +508,8 @@ export default function leitura(params) {
       qr, ov.marc, ov.ocupacao == null ? null : Math.round(ov.ocupacao * 10),
       ov.processando, ov.capturando, !!ov.cv, ov.cvErro, ov.camErro, ov.erro, ov.aviso,
       ov.escolha ? ov.escolha.map((a) => a.id) : null,
-      ov.digitando, ov.zoom, deitado, ov.caderno ? [ov.caderno.av?.id, ov.caderno.cartao?.caderno] : null,
+      ov.digitando, deitado, ov.caderno ? [ov.caderno.av?.id, ov.caderno.cartao?.caderno] : null,
+      !!ov.camInfo, ov.zoom,
     ]);
     if (assinatura === overlayAssinatura) return;
     overlayAssinatura = assinatura;
@@ -460,6 +567,17 @@ export default function leitura(params) {
     $cf('[data-cf-voltar]').title = rotuloVoltar;
     $cf('[data-cf-fechar]').disabled = ov.processando;
 
+    /* ---- zoom 1x–3x: a tela, a foto e a leitura usam a mesma região (js/leitor/zoom.js) ---- */
+    const zbox = $cf('[data-cf-zoom]');
+    const podeZoom = !ov.camErro && !!ov.camInfo && !ov.caderno && !ov.escolha && !ov.erro && !ov.digitando;
+    zbox.hidden = !podeZoom;
+    if (podeZoom) {
+      const atual = limitarZoom(ov.zoom);
+      const travado = ov.processando || ov.capturando;
+      zbox.innerHTML = NIVEIS_ZOOM.map((f) => `<button type="button" class="cf-zoom-btn ${atual === f ? 'on' : ''}" data-cf-zoom-nivel="${f}" aria-pressed="${atual === f}"${travado ? ' disabled' : ''}>${f}x</button>`).join('');
+      zbox.querySelectorAll('[data-cf-zoom-nivel]').forEach((b) => b.addEventListener('click', () => escolherZoom(Number(b.dataset.cfZoomNivel))));
+    }
+
     const esc2 = $cf('[data-cf-escolha]');
     esc2.hidden = !ov.escolha;
     if (ov.escolha) {
@@ -502,17 +620,6 @@ export default function leitura(params) {
       });
     }
 
-    /* ---- zoom 1x–3x (recorte digital: 1x é exatamente o que está na tela) ---- */
-    const zbox = $cf('[data-cf-zoom]');
-    const podeZoom = !ov.camErro && !!ov.camInfo;
-    zbox.hidden = !podeZoom;
-    if (podeZoom) {
-      const atual = ov.zoom > 1 ? Number(ov.zoom) : 1;
-      const niveis = [1, 2, 3].filter((f) => f <= ZOOM_MAX);
-      zbox.innerHTML = niveis.map((f) => `<button type="button" class="cf-zoom-btn ${atual === f ? 'on' : ''}" data-cf-zoom="${f}" aria-pressed="${atual === f}">${f}x</button>`).join('');
-      zbox.querySelectorAll('[data-cf-zoom]').forEach((b) => b.addEventListener('click', () => escolherZoom(Number(b.dataset.cfZoom))));
-    }
-
     // Botão de deitar: fica marcado enquanto a tela está na horizontal.
     const bd = $cf('[data-cf-deitar]');
     bd.classList.toggle('on', deitado);
@@ -525,22 +632,6 @@ export default function leitura(params) {
     // Só fica indisponível enquanto a câmera não funciona, durante a própria captura/leitura
     // (evita foto duplicada) ou quando há uma pergunta aberta (escolha de avaliação / confirmação do caderno).
     tirar.disabled = !!ov.camErro || !!ov.erro || ov.digitando || ov.capturando || ov.processando || !!ov.escolha || !!ov.caderno;
-  }
-
-  /** Aplica o zoom na prévia: 2x mostra exatamente o dobro do que o 1x mostrava. */
-  function atualizarZoomPrevia() {
-    const z = ov.zoom > 1 ? Number(ov.zoom) : 1;
-    video.style.transform = z > 1 ? `scale(${z})` : '';
-  }
-
-  /**
-   * Botão de zoom (1x, 2x, 3x). É sempre um recorte no centro da imagem, igual na prévia
-   * e na foto — assim o número do botão é o aumento que se vê de verdade.
-   */
-  function escolherZoom(fator) {
-    ov.zoom = Math.min(ZOOM_MAX, Math.max(1, Number(fator) || 1));
-    atualizarZoomPrevia();
-    atualizarOverlay();
   }
 
   function avisoTemporario(msg, ms = 3500) {
@@ -656,6 +747,8 @@ export default function leitura(params) {
       $cf('[data-cf-img]').src = congeloCanvas.toDataURL('image/jpeg', 0.6);
       $cf('[data-cf-img]').hidden = false;
     } catch (_) { /* só visual */ }
+    anotar('imagem processada:', imagem.width + 'x' + imagem.height);
+    mostrarDiag();
     ov.processando = true;
     atualizarOverlay();
     const pronto = await aguardarLeitor();
@@ -690,6 +783,8 @@ export default function leitura(params) {
     }
     ov.processando = false;
     if (!ov.aberto) return;   // a câmera foi fechada durante a leitura: não mexe na tela
+    anotar('leitor:', r.ok ? 'OK' : ('FALHOU ' + (r.motivo || '')), '| marcadores', r.etapas && r.etapas.marcadores, '| perspectiva', r.etapas && r.etapas.perspectiva, '| ms', r.ms);
+    mostrarDiag();
 
     if (!r.ok) {
       // O motivo vem pronto do pipeline (cortado, outra versão, outra avaliação, grade…).
@@ -725,39 +820,173 @@ export default function leitura(params) {
     }
   }
 
+  /* ---- zoom: prévia, foto e leitura usam a MESMA região (js/leitor/zoom.js) ---- */
+
+  /** Tamanho do quadro que o <video> está entregando agora. */
+  function tamanhoDoQuadro() {
+    return { w: video.videoWidth, h: video.videoHeight };
+  }
+
   /**
-   * Foto final na MAIOR resolução: ImageCapture (quando o navegador tem) ou
-   * subindo a câmera só durante a captura e voltando para a pré-visualização.
+   * Tamanho de layout do <video> na tela. Não usa getBoundingClientRect do vídeo porque ele
+   * já inclui o scale() do zoom; offsetWidth/Height ignoram transformações.
    */
-  async function capturarFotoFinal() {
-    console.info('[captura] zoom', ov.zoom, 'imageCapture', typeof globalThis.ImageCapture);   // DIAGNÓSTICO (remover depois)
-    if (!stream) return quadroDoVideo(MAX_LADO_FOTO);
-    const track = stream.getVideoTracks()[0];
-    // Sem zoom o ImageCapture entrega o sensor inteiro direto (mais nítido e mais rápido).
-    if (!(ov.zoom > 1)) {
-      try {
-        const blob = await fotoEmAlta(stream);
-        if (blob) return await imagemDoArquivo(blob, MAX_LADO_FOTO);
-      } catch (e) {
-        console.warn('[SIGEIA AVALIAÇÕES] ImageCapture:', e);
+  function areaDaPrevia() {
+    let w = video.offsetWidth, h = video.offsetHeight;
+    if (!(w > 0) || !(h > 0)) { const r = cf.getBoundingClientRect(); w = r.width; h = r.height; }
+    return { w, h };
+  }
+
+  /** Região do quadro que aparece na tela (cover + zoom). Sem medida da tela, usa o quadro inteiro. */
+  function regiaoNaTela(quadro = tamanhoDoQuadro(), zoom = ov.zoom) {
+    return regiaoVisivel(quadro, areaDaPrevia(), zoom)
+      || (quadro.w > 0 && quadro.h > 0 ? { x: 0, y: 0, w: quadro.w, h: quadro.h } : null);
+  }
+
+  /** Copia uma região do vídeo para um canvas (lado maior limitado a `maxLado`) e devolve o RGBA. */
+  function recortarDoVideo(r, maxLado, canvas = quadroCanvas, ctx = quadroCtx) {
+    const k = Math.min(1, maxLado / Math.max(r.w, r.h));
+    canvas.width = Math.max(1, Math.round(r.w * k));
+    canvas.height = Math.max(1, Math.round(r.h * k));
+    ctx.drawImage(video, r.x, r.y, r.w, r.h, 0, 0, canvas.width, canvas.height);
+    const id = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    return { data: id.data, width: id.width, height: id.height, canvas };
+  }
+
+  /** Grade pequena (cinza normalizado) de uma região do vídeo, para conferir enquadramentos. */
+  function gradeDaRegiao(r, gw = GRADE_ENQUADRE, gh = Math.max(8, Math.round(gw * r.h / r.w))) {
+    return { g: cinzaDaRegiao(video, r.x, r.y, r.w, r.h, gw, gh), gw, gh };
+  }
+
+  /** Aplica o zoom na prévia. É só a metade visual: a captura usa a mesma região (regiaoNaTela). */
+  function atualizarZoomPrevia() {
+    video.style.transformOrigin = '50% 50%';
+    video.style.transform = transformeDoZoom(ov.zoom);
+  }
+
+  function escolherZoom(fator) {
+    if (ov.capturando || ov.processando) return;   // não muda o enquadramento no meio da foto
+    ov.zoom = limitarZoom(fator);
+    atualizarZoomPrevia();
+    atualizarOverlay();
+  }
+
+  /**
+   * Quadro do vídeo recortado na região que está na tela (cover + zoom): é a imagem que o
+   * professor vê, na maior resolução que a câmera estiver entregando.
+   */
+  function quadroVisivelDoVideo(maxLado, zoom = ov.zoom) {
+    const r = regiaoNaTela(tamanhoDoQuadro(), zoom);
+    return r ? recortarDoVideo(r, maxLado) : null;
+  }
+
+  /**
+   * Erro máximo (grade de 64 px, grades normalizadas) para aceitar a foto em alta como a mesma cena da tela.
+   * Medido em cartões sintéticos: mesma cena ≈ 0,00; tremor de 6 px ≈ 0,17; campo de visão 10% diferente
+   * ≈ 0,32; 20% ≈ 0,46–0,56. O perigo é a alta sair MAIS FECHADA que a tela (cortaria marcadores),
+   * por isso o limite fica abaixo de 0,32; recusar só custa pixels (volta ao quadro da prévia).
+   */
+  const LIMITE_CONCORDANCIA = 0.3;
+
+  /** Abaixo disto (lado maior, px) a imagem de um zoom alto costuma ficar pequena demais para o OMR. */
+  const LADO_MINIMO_BOM = 1000;
+
+  /**
+   * Foto COM ZOOM. A região é a mesma que a tela mostra (regiaoNaTela: cover + zoom); a foto do
+   * sensor (ImageCapture) não entra aqui porque o campo de visão dela não pode ser garantido
+   * junto com um zoom digital — o quadro do vídeo, sim.
+   *
+   *  1. Guarda a região que a tela mostra no instante do disparo (referência e plano B).
+   *  2. Sobe a câmera para a resolução máxima. Se a proporção do quadro mudou, o sensor trocou
+   *     de modo e o campo de visão pode ser outro: a região NÃO é reaproveitada.
+   *  3. Recorta a MESMA região (em fração do quadro) no quadro de alta e confere com a referência.
+   *     Só vale se for a mesma cena; senão fica a referência (enquadramento certo, menos pixels).
+   */
+  async function capturarComZoom(track) {
+    const z = limitarZoom(ov.zoom);
+    const quadroPrevia = tamanhoDoQuadro();
+    const regPrevia = regiaoNaTela(quadroPrevia, z);
+    if (!regPrevia) return null;
+
+    const referencia = recortarDoVideo(regPrevia, MAX_LADO_FOTO, planoBCanvas, planoBCtx);
+    const usarReferencia = (motivo) => {
+      console.info('[captura] zoom', z, 'usando o quadro da prévia:', motivo, referencia.width + 'x' + referencia.height);
+      anotar('zoom: usou QUADRO DA PRÉVIA —', motivo);
+      if (Math.max(referencia.width, referencia.height) < LADO_MINIMO_BOM) {
+        avisoTemporario('Com este zoom a imagem ficou pequena. Se a leitura falhar, aproxime o celular em vez de usar zoom.', 5000);
       }
-    }
-    if (!track || !ov.camInfo?.maxima?.largura) return quadroDoVideo(MAX_LADO_FOTO);
-    // Com zoom a foto é o recorte do centro: sobe a resolução antes, senão o recorte sai
-    // da prévia pequena e a foto fica borrada.
+      return referencia;
+    };
+    if (!track || !ov.camInfo?.maxima?.largura) return usarReferencia('câmera sem resolução maior');
+    const gradeRef = gradeDaRegiao(regPrevia);
+
     const restaurar = await prepararCaptura(track, ov.camInfo);
     try {
       await esperarQuadroMaior();
-      return quadroDoVideo(MAX_LADO_FOTO);
+      const quadroAlta = tamanhoDoQuadro();
+      if (quadroAlta.w * quadroAlta.h <= quadroPrevia.w * quadroPrevia.h * 1.2) return usarReferencia('a câmera não subiu de resolução');
+      const regAlta = regiaoEmOutroQuadro(regPrevia, quadroPrevia, quadroAlta);
+      if (!regAlta) return usarReferencia('proporção do quadro mudou (' + quadroPrevia.w + 'x' + quadroPrevia.h + ' → ' + quadroAlta.w + 'x' + quadroAlta.h + ')');
+      const erroAlta = erroEntreGrades(gradeRef.g, gradeDaRegiao(regAlta, gradeRef.gw, gradeRef.gh).g);
+      console.info('[captura] zoom', z, { previa: quadroPrevia, alta: quadroAlta, regiaoPrevia: regPrevia, regiaoAlta: regAlta, erro: +erroAlta.toFixed(3) });
+      if (!(erroAlta <= LIMITE_CONCORDANCIA)) return usarReferencia('foto em alta não confere com a tela (erro ' + erroAlta.toFixed(2) + ')');
+      anotar('zoom: usou FOTO EM ALTA, erro', +erroAlta.toFixed(2), 'região alta', regAlta);
+      return recortarDoVideo(regAlta, MAX_LADO_FOTO);
     } finally {
       await restaurar();
       atualizarZoomPrevia();   // a prévia continua no zoom escolhido
     }
   }
 
+  /**
+   * Foto final. Sem zoom: a do sensor (ImageCapture), recortada para casar com a prévia, ou — quando
+   * o enquadramento dela não pode ser confirmado — o próprio quadro da câmera em resolução alta,
+   * que tem SEMPRE o mesmo enquadramento da tela (é isso que evita a foto sair "0,5x").
+   * Com zoom: capturarComZoom (a mesma região da tela).
+   */
+  async function capturarFotoFinal() {
+    const q = await capturarFotoFinalInterna();
+    if (q) anotar('IMAGEM ENVIADA AO LEITOR:', q.width + 'x' + q.height);
+    return q;
+  }
+
+  async function capturarFotoFinalInterna() {
+    if (!stream) return quadroVisivelDoVideo(MAX_LADO_FOTO);
+    const track = stream.getVideoTracks()[0];
+    anotar('build', BUILD_DIAG, '| zoom', ov.zoom, '| vídeo', video.videoWidth + 'x' + video.videoHeight,
+      '| tela', areaDaPrevia(), '| deitado', deitado);
+    anotar('região da tela', regiaoNaTela(), '| track', track && track.getSettings ? track.getSettings() : null);
+    if (limitarZoom(ov.zoom) > 1) return capturarComZoom(track);
+    const previa = previaParaComparar();   // o que a tela mostra no instante do disparo
+    if (previa) {
+      try {
+        const blob = await fotoEmAlta(stream);
+        // Decodifica maior que o limite final para não perder resolução se for preciso recortar.
+        if (blob) {
+          const ajustada = ajustarAoEnquadre(await imagemDoArquivo(blob, MAX_LADO_FOTO * 2), previa);
+          if (ajustada) return ajustada;
+          console.info('[captura] foto do sensor descartada: enquadramento não confirmado, usando o quadro da câmera');
+          anotar('foto do sensor DESCARTADA -> quadro do vídeo');
+        }
+      } catch (e) {
+        console.warn('[SIGEIA AVALIAÇÕES] ImageCapture:', e);
+      }
+    }
+    if (!track || !ov.camInfo?.maxima?.largura) return quadroVisivelDoVideo(MAX_LADO_FOTO);
+    const restaurar = await prepararCaptura(track, ov.camInfo);
+    try {
+      await esperarQuadroMaior();
+      return quadroVisivelDoVideo(MAX_LADO_FOTO);
+    } finally {
+      await restaurar();
+    }
+  }
+
   async function tirarFoto() {
     if (ov.capturando || ov.processando || ov.escolha || ov.caderno || ov.camErro || ov.erro || ov.digitando) return;   // evita foto duplicada
     ov.capturando = true;
+    diagLinhas = [];
+    $cf('[data-cf-diag]').hidden = true;
     if (ov.erro) { ov.erro = null; mostrarPreviaAoVivo(); }   // nova tentativa depois de uma falha
     atualizarOverlay();
     try {
@@ -863,7 +1092,8 @@ export default function leitura(params) {
     ov.aberto = true;
     ov.passo = st.qrLido && st.avaliacaoId ? 'cartao' : 'qr';
     ov.marc = 0; ov.ocupacao = null; ov.aviso = null; ov.erro = null; ov.escolha = null; ov.processando = false;
-    ov.caderno = null; ov.escolhaCartao = null; ov.zoom = 1; ov.digitando = false;
+    ov.caderno = null; ov.escolhaCartao = null; ov.digitando = false;
+    ov.zoom = 1;
     atualizarZoomPrevia();
     $cf('[data-cf-aluno]').textContent = aluno.nome_completo || '';
     $cf('[data-cf-turma]').textContent = store.turma(st.turmaId)?.nome || '';
@@ -903,9 +1133,10 @@ export default function leitura(params) {
     document.removeEventListener('fullscreenchange', ajustarAlvo);
     document.removeEventListener('webkitfullscreenchange', ajustarAlvo);
     pararCamera();
+    video.srcObject = null;
     ov.zoom = 1;
     atualizarZoomPrevia();
-    video.srcObject = null;
+    $cf('[data-cf-diag]').hidden = true;
     $cf('[data-cf-torch]').hidden = true;
     cf.hidden = true;
     document.body.classList.remove('cam-open');
@@ -1258,9 +1489,9 @@ export default function leitura(params) {
         confianca,
         situacao: 'normal',
         imagemRef: null,
-        // Toda leitura entra em revisão: a nota só vai ao SIDED+ depois que o
-        // professor confirmar aluno por aluno na aba Resultados.
-        revisado: false,
+        // A conferência acontece aqui, nesta tela: ao tocar em "Confirmar correção" a nota
+        // já nasce confirmada (oficial). O envio ao SIDED+ é outra operação (tela Avaliações).
+        revisado: true,
         substituir: st.releitura,
       });
 
@@ -1861,7 +2092,7 @@ export default function leitura(params) {
       <div class="alert y">
         ${icon('info', 16)}
         <span>Nada duvidoso é salvo sozinho. Questões em branco contam como erro.
-          A nota fica em revisão até você confirmar em <a href="#/resultados">Resultados</a>.</span>
+          Ao confirmar, a nota passa a valer no Desempenho e fica disponível para envio na tela Avaliações.</span>
       </div>
 
       <p class="xs strong" data-dica-salvar style="color:var(--warn)" ${pode.motivo ? '' : 'hidden'}>${esc(pode.motivo)}</p>
@@ -1955,13 +2186,9 @@ export default function leitura(params) {
           <div><span class="k">Acertos</span><span class="v">${r.acertos ?? '—'}</span></div>
           <div><span class="k">Erros</span><span class="v">${r.erros ?? '—'}</span></div>
           <div><span class="k">Situação</span><span class="v">${esc(store.SITUACOES[r.situacao]?.rotulo || r.situacao || '—')}</span></div>
-          <div><span class="k">Registro</span><span class="v">${r.status === 'confirmado' ? 'Confirmado' : 'Revisão pendente'}</span></div>
+          <div><span class="k">Registro</span><span class="v">${r.status === 'confirmado' ? 'Confirmado' : 'Não confirmado'}</span></div>
         </div>
 
-        ${r.status === 'confirmado' ? '' : `
-          <p class="xs muted" style="margin:0">
-            A nota foi gravada em revisão. Confirme em <a href="#/resultados">Resultados</a> antes de enviar ao SIDED+.
-          </p>`}
       </div>
 
       <p class="xs muted" style="margin:0">

@@ -22,7 +22,7 @@ import {
   lerBolhas, lerQRNaFolha, lerQR,
 } from './leitor.js';
 import { interpretarPayload, resumoQR } from './qr-caderno.js';
-import { GEOMETRIA_VERSAO, layoutCartao } from './geometria.js';
+import { MAX_QUESTOES, layoutCartao } from './geometria.js';
 
 /** Lado maior (px) da 1ª passada, rápida, da detecção dos marcadores. */
 const LADO_RAPIDO = 960;
@@ -61,7 +61,7 @@ export function restaurarParametros() {
  * o cartão (versão/avaliação), a foto (corte/tremida) ou o preenchimento.
  */
 const MOTIVOS = {
-  mais_de_50: () => 'O cartão comporta no máximo 50 questões.',
+  mais_de_50: () => `O cartão comporta no máximo ${MAX_QUESTOES} questões.`,
   // `achados` conta formas escuras candidatas (não só marcadores). Com 4 ou mais, o problema não é
   // "faltam quadrados": eles existem, mas não formam o retângulo do cartão (foto muito inclinada,
   // cartão dobrado, ângulo extremo). Só a mensagem muda; os critérios de detecção são os mesmos.
@@ -72,7 +72,7 @@ const MOTIVOS = {
       : 'Não achei os 4 quadrados pretos dos cantos. Mostre o cartão inteiro, com boa luz e sem sombra.'),
   cartao_cortado: () => 'Os quadrados dos cantos estão na beirada da foto: o cartão foi cortado. Afaste a câmera e enquadre a folha inteira, com uma margem em volta.',
   alinhamento: () => 'Os quadrados dos cantos não bateram com o cartão. Fotografe de frente, sem dobras e com os 4 quadrados inteiros dentro da foto — se algum canto estiver cortado, o cartão não é lido.',
-  versao_diferente: (c) => `Este cartão foi impresso com o layout v${c.geometria} do cartão-resposta e o SIGEIA AVALIAÇÕES atual usa o v${GEOMETRIA_VERSAO}. Gere e imprima um cartão novo desta avaliação (aba Cartões).`,
+  versao_diferente: (c) => `Este cartão foi impresso com o layout v${c.geometria} do cartão-resposta e o SIGEIA AVALIAÇÕES atual usa o v${c.esperada} para esta avaliação. Gere e imprima um cartão novo desta avaliação (aba Cartões).`,
   cartao_outra_versao: (c) => `As bolinhas deste cartão não batem com a avaliação: o cartão impresso usa ${c.grade.cols} coluna(s) × ${c.grade.rows} linha(s) e esta avaliação usa ${c.atual?.colunas} × ${c.atual?.linhas}. Ele foi impresso antes de a avaliação ser alterada (ou em outra versão do cartão). Gere e imprima um cartão novo na aba Cartões.`,
   questoes_diferentes: (c) => `O QR deste cartão diz ${c.questoes} questões, mas a avaliação tem ${c.avaliacao}. O cartão é de outra versão da avaliação — imprima um cartão novo.`,
   alternativas_diferentes: (c) => `O QR deste cartão diz ${c.alternativas} alternativas, mas a avaliação tem ${c.avaliacaoAlts}. Imprima um cartão novo desta avaliação.`,
@@ -127,13 +127,14 @@ export async function processarCartao(cv, imagem, o = {}) {
   if (!m.ok) return falha('marcadores', { achados: m.achados ?? 0 });
   if (m.cortado) return falha('cartao_cortado');
 
-  const al = alinharCartao(cv, imagem, m.cantos);
+  // O layout traz a folha e o QR do perfil da avaliação (v5 compacto ou v6 A4 retrato).
+  const al = alinharCartao(cv, imagem, m.cantos, layout);
   etapas.perspectiva = { ok: !!al.ok, refinado: !!al.refinado, marcadores: al.marcadoresMedidos ?? 0 };
   if (!al.ok) return falha('alinhamento');
 
   try {
     // 1) QR: primeiro na folha endireitada; só depois na foto inteira.
-    let texto = lerQRNaFolha(cv, al.rgba);
+    let texto = lerQRNaFolha(cv, al.rgba, layout);
     let origem = texto ? 'folha' : null;
     // Se o QR do caderno já foi lido no passo 1 (o.qrJaLido), a busca na foto inteira (cara, em
     // várias escalas) é dispensada: a leitura na folha endireitada já confere o cartão.
@@ -150,8 +151,8 @@ export async function processarCartao(cv, imagem, o = {}) {
     //    Cartões de layout anterior (v3/v4) têm folha de outro tamanho: não são lidos.
     //    O leitor para aqui, com mensagem clara, em vez de ler lixo.
     if (cartao && !cartao.legado) {
-      if (cartao.geometria && cartao.geometria !== GEOMETRIA_VERSAO) {
-        return falha('versao_diferente', { geometria: cartao.geometria });
+      if (cartao.geometria && cartao.geometria !== layout.versao) {
+        return falha('versao_diferente', { geometria: cartao.geometria, esperada: layout.versao });
       }
       if (cartao.questoes && cartao.questoes !== nQuestoes) {
         return falha('questoes_diferentes', { questoes: cartao.questoes, avaliacao: nQuestoes });

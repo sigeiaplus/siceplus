@@ -3,7 +3,7 @@
  */
 
 import { interpretarPayload, resumoQR } from './qr-caderno.js';
-import { GEOMETRIA_VERSAO } from './geometria.js';
+import { perfilPara } from './geometria.js';
 
 export const codigoDe = (av) => String(av?.layout?.codigo_caderno || 'SICEP-A').trim();
 /**
@@ -38,8 +38,10 @@ export function conflitosCartao(av, cartao) {
   const n = Array.isArray(av.questoes) ? av.questoes.length : 0;
   const alts = Number(av.layout?.num_alternativas) || 5;
   const fora = [];
-  if (cartao.geometria && cartao.geometria !== GEOMETRIA_VERSAO) {
-    fora.push(`o cartão foi impresso com o layout v${cartao.geometria} (o atual é v${GEOMETRIA_VERSAO})`);
+  // A versão do cartão depende do nº de questões: até 50 → v5; de 51 a 200 → v6 (A4 retrato).
+  const versaoAtual = perfilPara(n).versao;
+  if (cartao.geometria && cartao.geometria !== versaoAtual) {
+    fora.push(`o cartão foi impresso com o layout v${cartao.geometria} (o atual é v${versaoAtual})`);
   }
   if (cartao.questoes && cartao.questoes !== n) {
     fora.push(`o cartão tem ${cartao.questoes} questões e a avaliação tem ${n}`);
