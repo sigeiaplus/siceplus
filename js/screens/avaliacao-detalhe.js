@@ -282,7 +282,7 @@ export default function avaliacaoDetalhe(params) {
               <label class="label" for="def-tri">Trimestre</label>
               <select class="select" id="def-tri" data-def-tri-sel>
                 <option value="">Selecione</option>
-                ${(store.divisoes() || []).filter((d) => !d.recuperacao).map((d) => `<option value="${esc(String(d.ordem))}">${esc(d.nome)}</option>`).join('')
+                ${(store.divisoes() || []).map((d) => `<option value="${esc(String(d.ordem))}">${esc(d.nome)}</option>`).join('')
                   || '<option value="1">1º</option><option value="2">2º</option><option value="3">3º</option>'}
               </select>
             </div>

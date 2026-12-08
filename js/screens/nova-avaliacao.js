@@ -69,9 +69,10 @@ export default function novaAvaliacao(params) {
   const turmasDisponiveis = store.turmasDoProfessor(sessao.professor_id);
   const letras = () => store.ALTERNATIVAS.slice(0, Number(st.num_alternativas));
 
-  /** Divisões do período letivo (SIDED+). Sem configuração carregada, mantém 1º–3º. */
+  /** Divisões do período letivo (SIDED+), quantas a escola cadastrar. Sem configuração, mantém 1º–3º. */
   function opcoesDivisao() {
-    const lista = (store.divisoes() || []).filter((d) => !d.recuperacao);
+    // Lista tudo o que a escola cadastrou, inclusive 4º/5º período e recuperação final.
+    const lista = store.divisoes() || [];
     if (lista.length) {
       return lista.map((d) => ({ valor: String(d.ordem), rotulo: d.nome, vigencia: vigenciaDivisao(d) }));
     }
