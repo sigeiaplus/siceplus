@@ -95,98 +95,6 @@ export default function resultados() {
       </div>`;
   }
 
-  /* ---------------- Modal de revisão ---------------- */
-
-  function cartaoRevisaoHTML(r) {
-    const aluno = store.aluno(r.aluno_id);
-    const av = store.avaliacao(r.avaliacao_id);
-    const turma = store.turma(r.turma_id);
-    const ok = confirmado(r);
-    const respostas = r.respostas || {};
-    const questoes = av?.questoes || [];
-
-    const celulas = questoes.map((q) => {
-      const assinalada = respostas[q.numero] || null;
-      const classe = q.anulada ? 'anu' : (!assinalada ? 'branco' : (assinalada === q.gabarito ? 'ok' : 'err'));
-      return `<span class="rev-q ${classe}" title="Questão ${q.numero}: ${esc(assinalada || 'em branco')}${q.anulada ? ' (anulada)' : ''}">
-        ${q.numero}<b>${esc(assinalada || '—')}</b>
-      </span>`;
-    }).join('');
-
-    return `
-      <article class="rev-card ${ok ? 'ok' : 'pend'}">
-        <div class="rev-card-head">
-          <span class="avatar">${esc(iniciais(aluno?.nome_completo))}</span>
-          <div class="grow" style="min-width:0">
-            <strong class="rev-nome">${esc(aluno?.nome_completo || '—')}</strong>
-            <span class="xs muted">${esc([av?.titulo, turma?.nome].filter(Boolean).join(' · '))}</span>
-          </div>
-          <div class="rev-nota">
-            <strong>${r.nota == null ? '—' : fmtNota(r.nota)}</strong>
-            <span class="xs muted"> / ${fmtNota(av?.valor_total || 0)}</span>
-          </div>
-        </div>
-
-        <div class="rev-answers" aria-label="Respostas de ${esc(aluno?.nome_completo || '')}">
-          ${celulas || '<span class="xs muted">Sem questões nesta avaliação.</span>'}
-        </div>
-
-        <div class="row between wrap" style="gap:10px">
-          <span class="xs muted">
-            ${r.acertos != null ? `${r.acertos} acerto(s)` : 'Nota registrada'}${r.enviado_em ? ' · já enviado ao SIDED+' : ''}
-          </span>
-          ${ok
-            ? `<span class="row" style="gap:6px">${badge('Confirmado', 'ok')}</span>`
-            : `<span class="row" style="gap:6px">${badge('Não confirmada', 'warn')}</span>`}
-        </div>
-      </article>`;
-  }
-
-  function abrirRevisao(ids) {
-    const alvo = ids.filter((id) => store.resultados().some((r) => r.id === id));
-    if (!alvo.length) {
-      toast('Selecione pelo menos um aluno para conferir.', 'err');
-      return;
-    }
-
-    if (modalAberto) modalAberto.remove();
-    const back = el('<div class="modal-back" data-modal><div class="modal res-modal" role="dialog" aria-modal="true" aria-label="Conferir resultados"></div></div>');
-    const caixa = back.querySelector('.modal');
-    document.body.append(back);
-    modalAberto = back;
-
-    const fechar = () => { back.remove(); if (modalAberto === back) modalAberto = null; };
-
-    function desenhar() {
-      const itens = alvo.map((id) => store.resultados().find((x) => x.id === id)).filter(Boolean);
-      const confirmados = itens.filter(confirmado).length;
-
-      caixa.innerHTML = `
-        <div class="row between" style="align-items:flex-start">
-          <div>
-            <h2 style="margin:0">Conferir resultados</h2>
-            <p class="xs muted" style="margin:2px 0 0">${confirmados} de ${itens.length} confirmado(s) na leitura. Nota não confirmada só passa a valer ao reler o cartão e confirmar.</p>
-          </div>
-          <button class="cf-btn dark" type="button" data-fechar aria-label="Fechar">${icon('close', 18)}</button>
-        </div>
-
-        <div class="rev-lista">
-          ${itens.map(cartaoRevisaoHTML).join('')}
-        </div>
-
-        <div class="btn-group">
-          <button class="btn btn-outline" type="button" data-fechar>Fechar</button>
-          <button class="btn btn-primary" type="button" data-voltar-lista>Voltar à lista</button>
-        </div>`;
-
-      caixa.querySelectorAll('[data-fechar]').forEach((b) => b.addEventListener('click', fechar));
-      caixa.querySelector('[data-voltar-lista]').addEventListener('click', fechar);
-    }
-
-    back.addEventListener('click', (e) => { if (e.target === back) fechar(); });
-    desenhar();
-  }
-
   /* ---------------- Ações da seleção (mini card inferior) ---------------- */
 
   function desenharAcoes() {
@@ -202,14 +110,12 @@ export default function resultados() {
           <span class="xs muted">${um ? 'Escolha o que fazer com este resultado.' : 'RELER vale para um aluno por vez.'}</span>
         </div>
         <div class="row wrap" style="gap:8px">
-          <button class="btn btn-primary btn-sm" type="button" data-acao-revisar>${icon('check', 14)} CONFERIR</button>
           <button class="btn btn-outline btn-sm" type="button" data-acao-reler ${um ? '' : 'disabled'}>${icon('camera', 14)} RELER</button>
           <button class="btn btn-outline btn-sm" type="button" data-acao-excluir>${icon('trash', 14)} EXCLUIR</button>
           <button class="btn btn-ghost btn-sm" type="button" data-acao-limpar>Limpar</button>
         </div>
       </div>`;
 
-    alvo.querySelector('[data-acao-revisar]').addEventListener('click', () => abrirRevisao([...st.sel]));
     alvo.querySelector('[data-acao-limpar]').addEventListener('click', () => { st.sel.clear(); pintar(); });
 
     alvo.querySelector('[data-acao-reler]').addEventListener('click', () => {
@@ -346,7 +252,7 @@ export default function resultados() {
       <div class="page-head res-head-page">
         <span class="eyebrow">Resultados</span>
         <h1>Notas e desempenho</h1>
-        <p>Selecione os alunos para conferir, reler ou excluir. O envio ao SIDED+ é feito na tela da <a href="#/avaliacoes">Avaliação</a>. Veja também o <a href="#/desempenho">desempenho por habilidade</a>.</p>
+        <p>Selecione os alunos para reler ou excluir. O envio ao SIDED+ é feito na tela da <a href="#/avaliacoes">Avaliação</a>. Veja também o <a href="#/desempenho">desempenho por habilidade</a>.</p>
       </div>
 
       <div class="card row between wrap" style="gap:10px;align-items:center">

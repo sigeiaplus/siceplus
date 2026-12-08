@@ -54,7 +54,7 @@ export default function avaliacaoDetalhe(params) {
     const abaixo = confirmados.filter((r) => (r.percentual ?? 0) < (av.faixas?.amarelo ?? 60)).length;
     const aguardando = store.pendentesDeEnvio(av.id, apl.turma_id);
     const enviadas = store.jaEnviados(av.id, apl.turma_id);
-    const triOk = [1, 2, 3].includes(Number(av.trimestre));
+    const triOk = store.divisaoValida(av.trimestre);
 
     return `
       <section class="card">

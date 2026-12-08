@@ -91,7 +91,7 @@ export default function chamada(params) {
     const alunos = store.alunosDaTurma(tid);
     const aEnviar = store.ausenciasParaEnviar(a.id, tid);
     const enviadas = store.ausenciasEnviadas(a.id, tid);
-    const triOk = [1, 2, 3].includes(Number(a.trimestre));
+    const triOk = store.divisaoValida(a.trimestre);
     const varias = a.aplicacoes.length > 1;
     const semRegistro = rs.pendentes;
     const inconsistentes = alunos.filter((al) => store.alunoTemCartaoCorrigido(a.id, al.id, tid)

@@ -557,6 +557,19 @@ export function divisoes() { return db.divisoes || []; }
 /** Motivo legível quando a leitura das divisões falhou (null quando tudo certo). */
 export function erroDeDivisoes() { return erroDivisoesMsg; }
 
+/**
+ * A divisão escolhida (gravada em `trimestre` como `ordem_divisao`) pode ser usada?
+ * Vale qualquer divisão do planejamento do SIDED+, inclusive a recuperação final (ordem 4) —
+ * não só os três trimestres. Sem a lista carregada, aceita 1..12 (limite da coluna).
+ */
+export function divisaoValida(valor) {
+  const n = Number(valor);
+  if (!Number.isInteger(n) || n < 1) return false;
+  const ordens = (db.divisoes || []).map((d) => Number(d.ordem));
+  if (!ordens.length) return n <= 12;
+  return ordens.includes(n) || n <= 3;   // 1º–3º valem mesmo com a lista incompleta
+}
+
 /** Nome da divisão para o número gravado em `trimestre` (ex.: "1º TRIMESTRE"). */
 export function rotuloTrimestre(valor) {
   const numero = Number(valor);
@@ -1242,7 +1255,7 @@ export async function definirTrimestre(avaliacaoId, trimestre) {
   const tri = Number(trimestre);
   if (!av) return { ok: false, erro: 'Avaliação não encontrada.' };
   if (avaliacaoPendente(av)) return { ok: false, erro: av.sync === 'conflito' ? MSG_AVALIACAO_EM_CONFLITO : MSG_AVALIACAO_PENDENTE };
-  if (![1, 2, 3].includes(tri)) return { ok: false, erro: 'Escolha o 1º, 2º ou 3º trimestre.' };
+  if (!divisaoValida(tri)) return { ok: false, erro: 'Escolha uma divisão cadastrada no SIDED+.' };
   if (!recursos.trimestre) {
     return { ok: false, erro: 'A coluna trimestre ainda não existe em sicep_avaliacoes. Execute a migração SQL antes.' };
   }
@@ -1285,8 +1298,8 @@ export async function enviarAoSided(avaliacaoId, turmaId, resultadoIds = null) {
   if (!av || !apl) return { ok: false, erro: 'Avaliação/turma não encontrada.' };
   if (avaliacaoPendente(av)) return { ok: false, erro: av.sync === 'conflito' ? MSG_AVALIACAO_EM_CONFLITO : MSG_AVALIACAO_PENDENTE };
   if (!av.lancar_sided) return { ok: false, erro: 'Esta avaliação não está marcada para lançar no SIDED+.' };
-  if (![1, 2, 3].includes(Number(av.trimestre))) {
-    return { ok: false, erro: 'Esta avaliação não tem trimestre definido. Defina o trimestre antes de enviar.' };
+  if (!divisaoValida(av.trimestre)) {
+    return { ok: false, erro: 'Esta avaliação não tem divisão definida. Defina a divisão antes de enviar.' };
   }
   // Notas só vão ao SIDED+ com conexão: sem internet nada é enviado nem marcado como enviado.
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -1543,7 +1556,7 @@ export async function enviarAusenciasAoSided(avaliacaoId, turmaId) {
   if (!av || !apl) return { ok: false, erro: 'Avaliação/turma não encontrada.' };
   if (avaliacaoPendente(av)) return { ok: false, erro: av.sync === 'conflito' ? MSG_AVALIACAO_EM_CONFLITO : MSG_AVALIACAO_PENDENTE };
   if (!av.lancar_sided) return { ok: false, erro: 'Esta avaliação não está marcada para lançar no SIDED+.' };
-  if (![1, 2, 3].includes(Number(av.trimestre))) return { ok: false, erro: 'Esta avaliação não tem trimestre definido. Defina o trimestre antes de enviar.' };
+  if (!divisaoValida(av.trimestre)) return { ok: false, erro: 'Esta avaliação não tem divisão definida. Defina a divisão antes de enviar.' };
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, erro: 'Sem conexão com a internet. O envio ao SIDED+ só é feito online.' };
 
   const lista = ausenciasParaEnviar(av.id, turmaId);

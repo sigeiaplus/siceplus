@@ -472,7 +472,7 @@ export default function novaAvaliacao(params) {
 
   function trimestreDaAvaliacao() {
     const t = Number(st.trimestre);
-    return [1, 2, 3].includes(t) ? t : null;
+    return store.divisaoValida(t) ? t : null;
   }
 
   function blocoHabilidades(q) {
