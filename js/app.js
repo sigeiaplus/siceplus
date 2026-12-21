@@ -9,7 +9,8 @@ import * as store from './store.js';
 import { el, icon, syncChip, esc } from './ui.js';
 
 import estadoScreen from './screens/estado.js';
-import loginScreen from './screens/login.js';
+import entradaScreen from './screens/entrada.js';
+import { CONFIG } from './config.js';
 import homeScreen from './screens/home.js';
 import avaliacoesScreen from './screens/avaliacoes.js';
 import novaAvaliacaoScreen from './screens/nova-avaliacao.js';
@@ -209,30 +210,40 @@ document.addEventListener('keydown', (ev) => {
   }
 });
 
-function montarLogin() {
-  const app = document.getElementById('app');
-  app.replaceChildren(loginScreen({
-    aoEntrar: async () => {
-      const b = await store.iniciar();
-      if (b.estado !== 'pronto') {
-        app.replaceChildren(estadoScreen(b.estado, b.erro));
-        return;
-      }
-      removerListener();
-      montarApp();
-    },
-  }));
-  document.title = 'SIGEIA AVALIAÇÕES · Entrar';
+function montarEntrada() {
+  document.getElementById('app').replaceChildren(entradaScreen());
+  document.title = 'SIGEIA AVALIAÇÕES · Correção de provas';
 }
 
-function removerListener() {
-  window.removeEventListener('hashchange', render);
+/* Handoff seguro do SIGEIA-AUTH: código de uso único trocado no servidor,
+   removido da URL; nenhum token de sessão trafega no endereço. */
+async function trocarHandoff() {
+  const params = new URLSearchParams(location.search);
+  const codigo = params.get('handoff');
+  if (!codigo) return null;
+  params.delete('handoff');
+  history.replaceState({}, '', location.pathname + (params.toString() ? `?${params}` : '') + location.hash);
+  try {
+    const res = await fetch(`${CONFIG.supabaseUrl.replace(/\/+$/, '')}/functions/v1/handoff-sessao`, {
+      method: 'POST',
+      headers: { apikey: CONFIG.supabaseAnonKey, Authorization: `Bearer ${CONFIG.supabaseAnonKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ acao: 'trocar', codigo }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.usuario) return { ok: false };
+    if (data.escola_id) data.usuario.escola_id = data.escola_id;
+    return await store.entrarPorHandoff(data.usuario);
+  } catch (e) {
+    console.error('[SIGEIA AVALIAÇÕES] handoff', e);
+    return { ok: false };
+  }
 }
 
-const boot = await store.iniciar();
+const handoff = await trocarHandoff();
+const boot = handoff ? (handoff.ok ? { estado: 'pronto' } : { estado: 'sem-sessao' }) : await store.iniciar();
 
 if (boot.estado === 'sem-sessao') {
-  montarLogin();
+  montarEntrada();
 } else if (boot.estado !== 'pronto') {
   document.getElementById('app').replaceChildren(estadoScreen(boot.estado, boot.erro));
   document.title = 'SIGEIA AVALIAÇÕES';
