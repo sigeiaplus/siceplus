@@ -7,9 +7,8 @@
    Chave PUBLISHABLE (pública por definição, vai para o navegador).
    NUNCA coloque service_role no cliente.
 
-   A sessão do usuário continua vindo do login existente do
-   SIGEIA+/SIDED+ (sessionStorage ded_user / prof_data). O SIGEIA AVALIAÇÕES
-   não tem tela de login própria.
+   A sessão vem do SIGEIA-AUTH por handoff seguro de uso único.
+   O SIGEIA AVALIAÇÕES não tem tela de login própria.
    ============================================================ */
 
 export const CONFIG = {
@@ -18,7 +17,7 @@ export const CONFIG = {
   supabaseAnonKey: 'sb_publishable_hyRA-OEOFyp48wFdtkt5Rw_WrMXzKVX',
 
   // Origem do login existente
-  loginUrl: 'https://sidedplus.vercel.app/',
+  loginUrl: 'https://sigeiauth.vercel.app/acesso.html',
 };
 
 export function configurado() {
