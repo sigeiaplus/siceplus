@@ -243,6 +243,7 @@ const handoff = await trocarHandoff();
 const boot = handoff ? (handoff.ok ? { estado: 'pronto' } : { estado: 'sem-sessao' }) : await store.iniciar();
 
 if (boot.estado === 'sem-sessao') {
+  if (location.hash) history.replaceState({}, '', location.pathname + location.search);
   montarEntrada();
 } else if (boot.estado !== 'pronto') {
   document.getElementById('app').replaceChildren(estadoScreen(boot.estado, boot.erro));
