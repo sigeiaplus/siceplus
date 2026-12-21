@@ -528,7 +528,7 @@ export async function sair() {
     // Sair apaga a sessão e a cópia local deste usuário (aparelho pode ser compartilhado).
     await Promise.race([esquecerLocal(usuarioId), new Promise((ok) => setTimeout(ok, 3000))]);
   } finally {
-    location.reload();
+    location.replace(location.pathname);
   }
 }
 
