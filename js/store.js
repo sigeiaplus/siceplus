@@ -505,6 +505,23 @@ export async function entrar(identificador, senha) {
   return { ok: true };
 }
 
+/** Entrada pelo handoff seguro do SIGEIA-AUTH (usuário já autenticado no servidor). */
+export async function entrarPorHandoff(usuario) {
+  if (!usuario?.id) return { ok: false, erro: 'Acesso expirado. Entre pelo SIGEIA-AUTH.' };
+  if (usuario.role && !PERFIS_PERMITIDOS.includes(usuario.role)) {
+    return { ok: false, erro: 'O SIGEIA AVALIAÇÕES é exclusivo para professores e gestão escolar.' };
+  }
+  const professor = await nuvem.resolverProfessor(usuario);
+  if (!professor) return { ok: false, erro: 'Acesso correto, mas não há cadastro de professor vinculado a este usuário.' };
+  try { gravarSessaoNoNavegador(usuario, professor); }
+  catch (e) { return { ok: false, erro: 'O navegador bloqueou o armazenamento da sessão.' }; }
+  await offline.limparCacheDeOutros(usuario.id);
+  await offline.gravarSessao(sessaoMinima(usuario, professor));
+  const r = await iniciar();
+  if (r.estado !== 'pronto') return { ok: false, erro: r.erro || 'Não foi possível carregar seus dados agora.', estado: r.estado };
+  return { ok: true };
+}
+
 export async function sair() {
   const usuarioId = db.sessao?.usuario_id ?? nuvem.sessaoRemota()?.usuario_id ?? null;
   try {
