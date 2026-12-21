@@ -74,7 +74,7 @@ export default function entrada() {
         </div>
         <div class="entrada-integra" aria-label="Sistemas integrados">
           <span class="entrada-integra-rotulo">Integrado ao ecossistema SIGEIA</span>
-          <span class="entrada-chip">SIREDE+</span>
+          <span class="entrada-chip">SIREDE</span>
           <span class="entrada-chip">SIDEGE</span>
           <span class="entrada-chip">SIALUNO</span>
         </div>
