@@ -94,6 +94,15 @@ export default function entrada() {
         </main>
       </div>
 
+      <section class="entrada-como" aria-label="Como acessar">
+        <h2>Como acessar</h2>
+        <div class="entrada-passos">
+          <article><b>1</b><strong>Clique em acessar</strong><p>Você é direcionado ao SIGEIA-AUTH, a entrada única dos sistemas.</p></article>
+          <article><b>2</b><strong>Informe CPF e senha</strong><p>Login em duas etapas, com bloqueio após 3 tentativas incorretas.</p></article>
+          <article><b>3</b><strong>Entre direto aqui</strong><p>Como veio pelo Avaliações, o retorno é automático para este sistema.</p></article>
+        </div>
+      </section>
+
       <footer class="entrada-rodape">
         <div class="entrada-rodape-inner">
           <span><strong>SIGEIA Avaliações</strong> · Correção de provas por cartão de respostas</span>
