@@ -723,187 +723,97 @@ img { max-width: 100%; display: block; }
 }
 
 /* ---------------- Entrada institucional (landing) ----------------
-   Design institucional/governamental, paleta amarela própria (#F2B600).
+   Design institucional/governamental, paleta amarela própria (#F2B600),
+   mesmo nível das landings do SIDED e do SIREDE+.
    Cores sólidas, sem transparência e sem sombra azul. */
-.entrada {
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  background: #FFFBEB;
-  color: var(--ink);
-  animation: entrada-surge .5s ease both;
-}
-@keyframes entrada-surge { from { transform: translateY(10px); } to { transform: none; } }
-
-/* Faixa institucional superior */
-.entrada-faixa { display: flex; height: 6px; flex: none; }
-.entrada-faixa span:nth-child(1) { flex: 3; background: #A57A00; }
-.entrada-faixa span:nth-child(2) { flex: 5; background: #F2B600; }
-.entrada-faixa span:nth-child(3) { flex: 2; background: #2E2400; }
-
-/* Barra superior */
-.entrada-topo { background: #FFFFFF; border-bottom: 1px solid #E8D9A8; flex: none; }
-.entrada-topo-inner {
-  max-width: 1240px; margin: 0 auto; padding: 12px clamp(18px, 4vw, 40px);
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-}
-.entrada-topo-marca { display: flex; align-items: center; gap: 11px; min-width: 0; }
-.entrada-topo-marca img { width: 34px; height: 34px; border-radius: 8px; flex: none; }
-.entrada-topo-marca span { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
-.entrada-topo-marca strong { font-size: 16px; font-weight: 800; letter-spacing: .02em; color: #2E2400; }
-.entrada-topo-marca small { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.entrada-topo-selo {
-  flex: none; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
-  color: #7A5C00; background: #FEF6D8; border: 1px solid #F0DCA2; border-radius: 999px; padding: 6px 12px;
-}
-
-/* Corpo: painel amarelo + conteúdo */
-.entrada-corpo {
-  flex: 1; width: 100%; max-width: 1240px; margin: 0 auto;
-  padding: clamp(18px, 4vw, 44px);
-  display: grid; grid-template-columns: 1fr; gap: clamp(18px, 3vw, 32px); align-items: stretch;
-}
-
-.entrada-hero {
-  background: linear-gradient(155deg, #F6C93F 0%, #F2B600 52%, #D69D00 100%);
-  color: #2E2400;
-  border: 1px solid #D69D00;
-  border-radius: 20px;
-  padding: clamp(26px, 4.5vw, 48px);
-  display: flex; flex-direction: column; gap: 20px; justify-content: center;
-  animation: entrada-surge .55s ease both;
-}
-.entrada-hero-topo { display: flex; align-items: center; gap: 14px; }
-.entrada-hero-icone {
-  width: 64px; height: 64px; flex: none; display: grid; place-items: center;
-  background: #FFFFFF; border: 1px solid #D69D00; border-radius: 16px; padding: 8px;
-}
-.entrada-hero-icone img { width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }
-.entrada-hero-eyebrow {
-  font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #5C4500;
-}
-.entrada-hero-txt {
-  font-size: clamp(30px, 5vw, 46px); font-weight: 850; line-height: 1.08; letter-spacing: -.02em; color: #2E2400;
-}
-.entrada-hero-sub { font-size: clamp(15px, 2vw, 17.5px); line-height: 1.55; color: #4A3800; max-width: 44ch; }
-.entrada-hero-lista { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.entrada-hero-lista li {
-  display: flex; align-items: center; gap: 14px;
-  background: #FFFFFF; border: 1px solid #D69D00; border-radius: 14px; padding: 13px 16px;
-  transition: transform .2s ease;
-}
-.entrada-hero-lista li:hover { transform: translateX(4px); }
-.entrada-hero-lista svg { width: 24px; height: 24px; flex: none; color: #A57A00; }
-.entrada-hero-lista span { display: flex; flex-direction: column; line-height: 1.3; }
-.entrada-hero-lista strong { font-size: 15px; font-weight: 750; color: #2E2400; }
-.entrada-hero-lista small { font-size: 13px; color: var(--ink-2); }
-
-.entrada-main {
-  background: #FFFFFF;
-  border: 1px solid #E8D9A8;
-  border-radius: 20px;
-  padding: clamp(28px, 5vw, 56px);
-  display: flex; flex-direction: column; justify-content: center; gap: 16px;
-  animation: entrada-surge .6s ease both;
-}
-.entrada-eyebrow {
-  font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #A57A00;
-}
-.entrada-brand {
-  font-size: clamp(38px, 6.5vw, 64px); font-weight: 900; letter-spacing: -.03em; line-height: .98; color: #D69D00;
-}
-.entrada-brand span { color: #2E2400; }
-.entrada-main h1 { font-size: clamp(21px, 3vw, 30px); font-weight: 800; line-height: 1.2; color: #2E2400; }
-.entrada-lead { color: var(--ink-2); font-size: clamp(15.5px, 2vw, 17.5px); line-height: 1.65; max-width: 58ch; }
-.entrada-lead strong { color: #2E2400; }
-
-.entrada-cards { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 6px; }
-.entrada-card {
-  background: #FFFBEB; border: 1px solid #F0DCA2; border-radius: 14px; padding: 18px;
-  display: flex; flex-direction: column; gap: 8px;
-  transition: transform .2s ease, border-color .2s ease, background .2s ease;
-}
-.entrada-card:hover { transform: translateY(-3px); border-color: #F2B600; background: #FEF6D8; }
-.entrada-card-icone {
-  width: 42px; height: 42px; display: grid; place-items: center;
-  background: #F2B600; color: #2E2400; border-radius: 11px;
-}
-.entrada-card-icone svg { width: 22px; height: 22px; }
-.entrada-card h2 { font-size: 15.5px; font-weight: 800; color: #2E2400; }
-.entrada-card p { font-size: 13.5px; line-height: 1.55; color: var(--ink-2); }
-
-.entrada-btn {
-  align-self: flex-start; margin-top: 10px;
-  display: inline-flex; align-items: center; gap: 10px;
-  background: #F2B600; color: #2E2400;
-  font-size: 16px; font-weight: 850; letter-spacing: .05em; text-decoration: none;
-  padding: 17px 30px; border: 2px solid #A57A00; border-radius: 12px;
-  box-shadow: 0 4px 0 #A57A00;
-  transition: transform .18s ease, background .18s ease, box-shadow .18s ease;
-}
-.entrada-btn svg { width: 20px; height: 20px; flex: none; transition: transform .18s ease; }
-.entrada-btn:hover { background: #F6C93F; transform: translateY(-2px); box-shadow: 0 6px 0 #A57A00; }
-.entrada-btn:hover svg { transform: translate(2px, -2px); }
-.entrada-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #A57A00; }
-.entrada-btn:focus-visible { outline: 3px solid #A57A00; outline-offset: 3px; }
-
-.entrada-note {
-  display: flex; align-items: flex-start; gap: 9px;
-  font-size: 13.5px; line-height: 1.55; color: var(--ink-3); max-width: 58ch;
-}
-.entrada-note svg { width: 17px; height: 17px; flex: none; margin-top: 2px; color: #A57A00; }
-
-.entrada-integra {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-  border-top: 1px solid #F0DCA2; padding-top: 18px; margin-top: 4px;
-}
-.entrada-integra-rotulo { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin-right: 4px; }
-.entrada-chip {
-  font-size: 12.5px; font-weight: 800; letter-spacing: .04em; color: #7A5C00;
-  background: #FEF6D8; border: 1px solid #F0DCA2; border-radius: 999px; padding: 5px 12px;
-}
-
-/* Rodapé institucional */
-.entrada-rodape { background: #2E2400; color: #FCEBB8; flex: none; }
-.entrada-rodape-inner {
-  max-width: 1240px; margin: 0 auto; padding: 18px clamp(18px, 4vw, 40px);
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px;
-  font-size: 13px;
-}
-.entrada-rodape strong { color: #F2B600; }
-
-/* Telas médias e grandes */
-@media (min-width: 640px) {
-  .entrada-cards { grid-template-columns: repeat(3, 1fr); }
-}
-@media (min-width: 980px) {
-  .entrada-corpo { grid-template-columns: 42% 58%; }
-  .entrada-hero { min-height: 600px; }
-}
-
-/* Celular */
-@media (max-width: 639px) {
-  .entrada-topo-selo { display: none; }
-  .entrada-corpo { padding: 14px; gap: 14px; }
-  .entrada-hero, .entrada-main { border-radius: 16px; }
-  .entrada-btn { align-self: stretch; justify-content: center; padding: 17px 20px; }
-  .entrada-rodape-inner { flex-direction: column; align-items: flex-start; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .entrada, .entrada-hero, .entrada-main { animation: none; }
-  .entrada-btn, .entrada-btn svg, .entrada-card, .entrada-hero-lista li { transition: none; }
-  .entrada-btn:hover, .entrada-card:hover, .entrada-hero-lista li:hover { transform: none; }
-}
-
-/* Como acessar — landing Avaliações */
-.entrada-como{width:100%;max-width:1240px;margin:0 auto;padding:0 clamp(18px,4vw,44px) clamp(18px,4vw,44px)}
-.entrada-como h2{font-size:22px;font-weight:850;color:#2E2400;margin-bottom:14px}
-.entrada-passos{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.entrada-passos article{background:#fff;border:1px solid #E8D9A8;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:8px;transition:transform .2s ease}
+.entrada{min-height:100dvh;display:flex;flex-direction:column;background:#FFFBEB;color:var(--ink);animation:entrada-surge .5s ease both}
+@keyframes entrada-surge{from{transform:translateY(10px)}to{transform:none}}
+.entrada-faixa{display:flex;height:6px;flex:none}
+.entrada-faixa span:nth-child(1){flex:3;background:#A57A00}
+.entrada-faixa span:nth-child(2){flex:5;background:#F2B600}
+.entrada-faixa span:nth-child(3){flex:2;background:#2E2400}
+.entrada-govbar{background:#2E2400;color:#FCEBB8;font-size:12.5px;font-weight:600;flex:none}
+.entrada-govbar-inner{max-width:1180px;margin:0 auto;padding:8px clamp(18px,4vw,32px);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.entrada-govbar strong{color:#F2B600}
+.entrada-topo{background:#FFFFFF;border-bottom:1px solid #E8D9A8;flex:none;position:sticky;top:0;z-index:20}
+.entrada-topo-inner{max-width:1180px;margin:0 auto;padding:12px clamp(18px,4vw,32px);display:flex;align-items:center;justify-content:space-between;gap:20px}
+.entrada-topo-marca{display:flex;align-items:center;gap:11px;min-width:0}
+.entrada-topo-marca img{width:38px;height:38px;border-radius:9px;flex:none}
+.entrada-topo-marca span{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.entrada-topo-marca strong{font-size:16px;font-weight:850;letter-spacing:.02em;color:#2E2400}
+.entrada-topo-marca small{font-size:11.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.entrada-nav{display:flex;align-items:center;gap:26px}
+.entrada-nav>a{color:#5C4500;text-decoration:none;font-size:14px;font-weight:700}
+.entrada-nav>a:hover{color:#A57A00}
+.entrada-hero{background:linear-gradient(150deg,#F6C93F 0%,#F2B600 58%,#D69D00 100%);color:#2E2400;flex:none}
+.entrada-hero-inner{max-width:1180px;margin:0 auto;padding:clamp(48px,7vw,84px) clamp(18px,4vw,32px);display:grid;grid-template-columns:1.15fr .85fr;gap:44px;align-items:center}
+.entrada-eyebrow{display:inline-block;background:#2E2400;color:#F2B600;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;padding:7px 14px;border-radius:999px;margin-bottom:22px}
+.entrada-hero h1{font-size:clamp(36px,5.4vw,58px);font-weight:900;line-height:1.06;letter-spacing:-.02em;color:#2E2400}
+.entrada-hero h1 span{color:#FFFFFF}
+.entrada-lead{margin-top:20px;color:#4A3800;font-size:clamp(16px,2vw,18.5px);line-height:1.65;max-width:56ch}
+.entrada-lead strong{color:#2E2400}
+.entrada-hero-acoes{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:32px}
+.entrada-btn{display:inline-flex;align-items:center;gap:10px;background:#2E2400;color:#F2B600;font-size:16px;font-weight:850;letter-spacing:.05em;text-decoration:none;padding:17px 30px;border:2px solid #2E2400;border-radius:12px;box-shadow:0 4px 0 #A57A00;transition:transform .18s ease,box-shadow .18s ease}
+.entrada-btn svg{width:20px;height:20px;flex:none;transition:transform .18s ease}
+.entrada-btn:hover{transform:translateY(-2px);box-shadow:0 6px 0 #A57A00}
+.entrada-btn:hover svg{transform:translate(2px,-2px)}
+.entrada-btn:active{transform:translateY(2px);box-shadow:0 1px 0 #A57A00}
+.entrada-btn:focus-visible{outline:3px solid #A57A00;outline-offset:3px}
+.entrada-btn-nav{padding:11px 20px;font-size:13.5px}
+.entrada-btn-ghost{padding:15px 26px;border:2px solid #A57A00;border-radius:12px;color:#2E2400;font-weight:800;font-size:15px;text-decoration:none}
+.entrada-btn-ghost:hover{border-color:#2E2400}
+.entrada-note{display:flex;align-items:flex-start;gap:9px;margin-top:22px;font-size:14px;line-height:1.55;color:#5C4500;max-width:56ch}
+.entrada-note svg{width:18px;height:18px;flex:none;margin-top:2px}
+.entrada-painel{background:#FFFFFF;border-radius:20px;padding:28px;box-shadow:0 18px 44px rgba(46,36,0,.28);animation:entrada-surge .6s ease both}
+.entrada-painel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.entrada-painel-head h2{font-size:17px;font-weight:850;color:#2E2400}
+.entrada-painel-head span{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#7A5C00;background:#FEF6D8;border:1px solid #F0DCA2;padding:5px 10px;border-radius:999px}
+.entrada-painel ul{list-style:none;margin:0;padding:0}
+.entrada-painel li{display:flex;align-items:center;gap:14px;padding:13px 0;border-top:1px solid #F0DCA2}
+.entrada-painel .ic{width:42px;height:42px;flex:none;display:grid;place-items:center;background:#FFFBEB;border:1px solid #F0DCA2;border-radius:11px;color:#A57A00}
+.entrada-painel .ic svg{width:22px;height:22px}
+.entrada-painel li div{display:flex;flex-direction:column;line-height:1.3}
+.entrada-painel strong{font-size:15px;font-weight:800;color:#2E2400}
+.entrada-painel small{font-size:12.5px;color:var(--ink-3)}
+.entrada-block{width:100%;max-width:1180px;margin:0 auto;padding:64px clamp(18px,4vw,32px) 8px}
+.entrada-section-head{max-width:720px;margin-bottom:34px}
+.entrada-kicker{font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#A57A00}
+.entrada-section-head h2{font-size:clamp(26px,3.4vw,36px);line-height:1.15;font-weight:850;color:#2E2400;margin:10px 0}
+.entrada-section-head p{color:var(--ink-2);font-size:16px;line-height:1.65}
+.entrada-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.entrada-card{background:#FFFFFF;border:1px solid #E8D9A8;border-top:4px solid #F0DCA2;border-radius:16px;padding:28px 24px;display:flex;flex-direction:column;gap:9px;transition:transform .2s ease,border-color .2s ease}
+.entrada-card:hover{transform:translateY(-5px);border-color:#F2B600;border-top-color:#F2B600}
+.entrada-card-icone{width:52px;height:52px;display:grid;place-items:center;background:#FEF6D8;color:#A57A00;border-radius:14px}
+.entrada-card-icone svg{width:26px;height:26px}
+.entrada-card h3{font-size:17px;font-weight:850;color:#2E2400}
+.entrada-card p{font-size:14.5px;line-height:1.6;color:var(--ink-2)}
+.entrada-integra{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:28px}
+.entrada-integra-rotulo{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin-right:4px}
+.entrada-chip{font-size:12.5px;font-weight:800;letter-spacing:.04em;color:#7A5C00;background:#FEF6D8;border:1px solid #F0DCA2;border-radius:999px;padding:5px 12px}
+.entrada-como{width:100%;max-width:1180px;margin:0 auto;padding:48px clamp(18px,4vw,32px)}
+.entrada-como-box{background:#2E2400;color:#FFFFFF;border-radius:20px;padding:42px}
+.entrada-como-box h2{font-size:clamp(24px,3vw,30px);font-weight:850;margin-bottom:10px}
+.entrada-como-box>p{color:#FCEBB8;line-height:1.65;max-width:680px;margin-bottom:26px}
+.entrada-passos{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.entrada-passos article{background:#4A3800;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px;transition:transform .2s ease}
 .entrada-passos article:hover{transform:translateY(-3px)}
-.entrada-passos b{width:36px;height:36px;display:grid;place-items:center;background:#F2B600;color:#2E2400;border-radius:50%;font-size:16px}
-.entrada-passos strong{color:#2E2400;font-size:15.5px}
-.entrada-passos p{color:var(--ink-2);font-size:13.5px;line-height:1.55}
-@media(max-width:760px){.entrada-passos{grid-template-columns:1fr}}
-@media(prefers-reduced-motion:reduce){.entrada-passos article{transition:none}.entrada-passos article:hover{transform:none}}
+.entrada-passos b{width:36px;height:36px;display:grid;place-items:center;background:#F2B600;color:#2E2400;border-radius:50%;font-size:16px;margin-bottom:6px}
+.entrada-passos strong{color:#FFFFFF;font-size:16px}
+.entrada-passos p{color:#FCEBB8;font-size:14px;line-height:1.6}
+.entrada-cta{width:100%;max-width:1180px;margin:0 auto;padding:8px clamp(18px,4vw,32px) 64px}
+.entrada-cta-inner{background:#F2B600;border-radius:20px;padding:42px;display:flex;justify-content:space-between;align-items:center;gap:28px;flex-wrap:wrap;color:#2E2400}
+.entrada-cta-inner h2{font-size:clamp(24px,3vw,32px);font-weight:900;margin-bottom:8px}
+.entrada-cta-inner p{color:#5C4500;line-height:1.6;max-width:560px}
+.entrada-rodape{background:#2E2400;color:#FCEBB8;flex:none}
+.entrada-rodape-inner{max-width:1180px;margin:0 auto;padding:36px clamp(18px,4vw,32px);display:flex;justify-content:space-between;gap:28px;flex-wrap:wrap}
+.entrada-fbrand{font-size:20px;font-weight:900;color:#F2B600}
+.entrada-rodape-inner p{max-width:420px;line-height:1.6;margin-top:8px;font-size:14px}
+.entrada-footer-links{display:flex;flex-direction:column;gap:10px}
+.entrada-footer-links a{color:#FCEBB8;text-decoration:none;font-weight:700;font-size:14px}
+.entrada-footer-links a:hover{color:#FFFFFF}
+.entrada-rodape-bottom{border-top:1px solid #4A3800}
+.entrada-rodape-bottom-inner{max-width:1180px;margin:0 auto;padding:16px clamp(18px,4vw,32px);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:12.5px}
+@media(max-width:980px){.entrada-hero-inner{grid-template-columns:1fr;gap:36px}.entrada-cards{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){.entrada-passos{grid-template-columns:1fr}.entrada-nav>a{display:none}.entrada-como-box,.entrada-cta-inner{padding:28px}}
+@media(max-width:560px){.entrada-cards{grid-template-columns:1fr}.entrada-btn,.entrada-btn-ghost{width:100%;justify-content:center;text-align:center}.entrada-btn-nav{width:auto}.entrada-topo-marca small{display:none}}
+@media(prefers-reduced-motion:reduce){.entrada,.entrada-painel{animation:none}.entrada-btn,.entrada-btn svg,.entrada-card,.entrada-passos article{transition:none}.entrada-btn:hover,.entrada-card:hover,.entrada-passos article:hover{transform:none}}
