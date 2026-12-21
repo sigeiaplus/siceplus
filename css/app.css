@@ -722,19 +722,176 @@ img { max-width: 100%; display: block; }
   .btn-nova { width: auto; align-self: flex-start; padding-inline: 24px; }
 }
 
-/* ---------------- Entrada institucional ---------------- */
-.entrada { min-height: 100dvh; display: grid; grid-template-columns: 1fr; background: var(--surface); animation: entrada-surge .45s ease both; }
-@keyframes entrada-surge { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.entrada-hero { background: linear-gradient(150deg, var(--y-400), var(--y-500) 55%, var(--y-600)); color: var(--y-ink); padding: 28px; display: flex; flex-direction: column; gap: 18px; justify-content: center; }
-.entrada-hero .mark.lg { background: var(--surface); }
-.entrada-hero-txt { font-size: clamp(22px, 4vw, 34px); font-weight: 750; line-height: 1.15; letter-spacing: -.02em; }
-.entrada-main { padding: clamp(28px, 6vw, 72px); display: flex; flex-direction: column; justify-content: center; gap: 18px; max-width: 720px; }
-.entrada-brand { font-size: clamp(34px, 6vw, 56px); font-weight: 850; letter-spacing: -.03em; color: var(--y-600); line-height: 1; }
-.entrada-brand span { color: var(--ink); }
-.entrada-main h1 { font-size: clamp(20px, 3vw, 28px); }
-.entrada-main p { color: var(--ink-2); font-size: 16px; max-width: 56ch; }
-.entrada-btn { align-self: flex-start; background: var(--y-500); color: var(--y-ink); font-weight: 800; letter-spacing: .04em; text-decoration: none; padding: 15px 26px; border-radius: 8px; box-shadow: 0 4px 14px rgba(214,157,0,.35); transition: transform .18s ease, background .18s ease; }
-.entrada-btn:hover { background: var(--y-400); transform: translateY(-1px); }
-.entrada-note { font-size: 13px; color: var(--ink-3); }
-@media (min-width: 860px) { .entrada { grid-template-columns: 42% 58%; } }
-@media (prefers-reduced-motion: reduce) { .entrada { animation: none; } .entrada-btn { transition: none; } }
+/* ---------------- Entrada institucional (landing) ----------------
+   Design institucional/governamental, paleta amarela própria (#F2B600).
+   Cores sólidas, sem transparência e sem sombra azul. */
+.entrada {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #FFFBEB;
+  color: var(--ink);
+  animation: entrada-surge .5s ease both;
+}
+@keyframes entrada-surge { from { transform: translateY(10px); } to { transform: none; } }
+
+/* Faixa institucional superior */
+.entrada-faixa { display: flex; height: 6px; flex: none; }
+.entrada-faixa span:nth-child(1) { flex: 3; background: #A57A00; }
+.entrada-faixa span:nth-child(2) { flex: 5; background: #F2B600; }
+.entrada-faixa span:nth-child(3) { flex: 2; background: #2E2400; }
+
+/* Barra superior */
+.entrada-topo { background: #FFFFFF; border-bottom: 1px solid #E8D9A8; flex: none; }
+.entrada-topo-inner {
+  max-width: 1240px; margin: 0 auto; padding: 12px clamp(18px, 4vw, 40px);
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.entrada-topo-marca { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.entrada-topo-marca img { width: 34px; height: 34px; border-radius: 8px; flex: none; }
+.entrada-topo-marca span { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.entrada-topo-marca strong { font-size: 16px; font-weight: 800; letter-spacing: .02em; color: #2E2400; }
+.entrada-topo-marca small { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.entrada-topo-selo {
+  flex: none; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: #7A5C00; background: #FEF6D8; border: 1px solid #F0DCA2; border-radius: 999px; padding: 6px 12px;
+}
+
+/* Corpo: painel amarelo + conteúdo */
+.entrada-corpo {
+  flex: 1; width: 100%; max-width: 1240px; margin: 0 auto;
+  padding: clamp(18px, 4vw, 44px);
+  display: grid; grid-template-columns: 1fr; gap: clamp(18px, 3vw, 32px); align-items: stretch;
+}
+
+.entrada-hero {
+  background: linear-gradient(155deg, #F6C93F 0%, #F2B600 52%, #D69D00 100%);
+  color: #2E2400;
+  border: 1px solid #D69D00;
+  border-radius: 20px;
+  padding: clamp(26px, 4.5vw, 48px);
+  display: flex; flex-direction: column; gap: 20px; justify-content: center;
+  animation: entrada-surge .55s ease both;
+}
+.entrada-hero-topo { display: flex; align-items: center; gap: 14px; }
+.entrada-hero-icone {
+  width: 64px; height: 64px; flex: none; display: grid; place-items: center;
+  background: #FFFFFF; border: 1px solid #D69D00; border-radius: 16px; padding: 8px;
+}
+.entrada-hero-icone img { width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }
+.entrada-hero-eyebrow {
+  font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #5C4500;
+}
+.entrada-hero-txt {
+  font-size: clamp(30px, 5vw, 46px); font-weight: 850; line-height: 1.08; letter-spacing: -.02em; color: #2E2400;
+}
+.entrada-hero-sub { font-size: clamp(15px, 2vw, 17.5px); line-height: 1.55; color: #4A3800; max-width: 44ch; }
+.entrada-hero-lista { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.entrada-hero-lista li {
+  display: flex; align-items: center; gap: 14px;
+  background: #FFFFFF; border: 1px solid #D69D00; border-radius: 14px; padding: 13px 16px;
+  transition: transform .2s ease;
+}
+.entrada-hero-lista li:hover { transform: translateX(4px); }
+.entrada-hero-lista svg { width: 24px; height: 24px; flex: none; color: #A57A00; }
+.entrada-hero-lista span { display: flex; flex-direction: column; line-height: 1.3; }
+.entrada-hero-lista strong { font-size: 15px; font-weight: 750; color: #2E2400; }
+.entrada-hero-lista small { font-size: 13px; color: var(--ink-2); }
+
+.entrada-main {
+  background: #FFFFFF;
+  border: 1px solid #E8D9A8;
+  border-radius: 20px;
+  padding: clamp(28px, 5vw, 56px);
+  display: flex; flex-direction: column; justify-content: center; gap: 16px;
+  animation: entrada-surge .6s ease both;
+}
+.entrada-eyebrow {
+  font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #A57A00;
+}
+.entrada-brand {
+  font-size: clamp(38px, 6.5vw, 64px); font-weight: 900; letter-spacing: -.03em; line-height: .98; color: #D69D00;
+}
+.entrada-brand span { color: #2E2400; }
+.entrada-main h1 { font-size: clamp(21px, 3vw, 30px); font-weight: 800; line-height: 1.2; color: #2E2400; }
+.entrada-lead { color: var(--ink-2); font-size: clamp(15.5px, 2vw, 17.5px); line-height: 1.65; max-width: 58ch; }
+.entrada-lead strong { color: #2E2400; }
+
+.entrada-cards { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 6px; }
+.entrada-card {
+  background: #FFFBEB; border: 1px solid #F0DCA2; border-radius: 14px; padding: 18px;
+  display: flex; flex-direction: column; gap: 8px;
+  transition: transform .2s ease, border-color .2s ease, background .2s ease;
+}
+.entrada-card:hover { transform: translateY(-3px); border-color: #F2B600; background: #FEF6D8; }
+.entrada-card-icone {
+  width: 42px; height: 42px; display: grid; place-items: center;
+  background: #F2B600; color: #2E2400; border-radius: 11px;
+}
+.entrada-card-icone svg { width: 22px; height: 22px; }
+.entrada-card h2 { font-size: 15.5px; font-weight: 800; color: #2E2400; }
+.entrada-card p { font-size: 13.5px; line-height: 1.55; color: var(--ink-2); }
+
+.entrada-btn {
+  align-self: flex-start; margin-top: 10px;
+  display: inline-flex; align-items: center; gap: 10px;
+  background: #F2B600; color: #2E2400;
+  font-size: 16px; font-weight: 850; letter-spacing: .05em; text-decoration: none;
+  padding: 17px 30px; border: 2px solid #A57A00; border-radius: 12px;
+  box-shadow: 0 4px 0 #A57A00;
+  transition: transform .18s ease, background .18s ease, box-shadow .18s ease;
+}
+.entrada-btn svg { width: 20px; height: 20px; flex: none; transition: transform .18s ease; }
+.entrada-btn:hover { background: #F6C93F; transform: translateY(-2px); box-shadow: 0 6px 0 #A57A00; }
+.entrada-btn:hover svg { transform: translate(2px, -2px); }
+.entrada-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #A57A00; }
+.entrada-btn:focus-visible { outline: 3px solid #A57A00; outline-offset: 3px; }
+
+.entrada-note {
+  display: flex; align-items: flex-start; gap: 9px;
+  font-size: 13.5px; line-height: 1.55; color: var(--ink-3); max-width: 58ch;
+}
+.entrada-note svg { width: 17px; height: 17px; flex: none; margin-top: 2px; color: #A57A00; }
+
+.entrada-integra {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  border-top: 1px solid #F0DCA2; padding-top: 18px; margin-top: 4px;
+}
+.entrada-integra-rotulo { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin-right: 4px; }
+.entrada-chip {
+  font-size: 12.5px; font-weight: 800; letter-spacing: .04em; color: #7A5C00;
+  background: #FEF6D8; border: 1px solid #F0DCA2; border-radius: 999px; padding: 5px 12px;
+}
+
+/* Rodapé institucional */
+.entrada-rodape { background: #2E2400; color: #FCEBB8; flex: none; }
+.entrada-rodape-inner {
+  max-width: 1240px; margin: 0 auto; padding: 18px clamp(18px, 4vw, 40px);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px;
+  font-size: 13px;
+}
+.entrada-rodape strong { color: #F2B600; }
+
+/* Telas médias e grandes */
+@media (min-width: 640px) {
+  .entrada-cards { grid-template-columns: repeat(3, 1fr); }
+}
+@media (min-width: 980px) {
+  .entrada-corpo { grid-template-columns: 42% 58%; }
+  .entrada-hero { min-height: 600px; }
+}
+
+/* Celular */
+@media (max-width: 639px) {
+  .entrada-topo-selo { display: none; }
+  .entrada-corpo { padding: 14px; gap: 14px; }
+  .entrada-hero, .entrada-main { border-radius: 16px; }
+  .entrada-btn { align-self: stretch; justify-content: center; padding: 17px 20px; }
+  .entrada-rodape-inner { flex-direction: column; align-items: flex-start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entrada, .entrada-hero, .entrada-main { animation: none; }
+  .entrada-btn, .entrada-btn svg, .entrada-card, .entrada-hero-lista li { transition: none; }
+  .entrada-btn:hover, .entrada-card:hover, .entrada-hero-lista li:hover { transform: none; }
+}
