@@ -17,7 +17,7 @@ export const CONFIG = {
   supabaseAnonKey: 'sb_publishable_hyRA-OEOFyp48wFdtkt5Rw_WrMXzKVX',
 
   // Origem do login existente
-  loginUrl: 'https://sigeiauth.vercel.app/acesso.html',
+  loginUrl: 'https://sigeiauth.vercel.app/acesso.html?sent=avaliacoes',
 };
 
 export function configurado() {
