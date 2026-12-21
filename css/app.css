@@ -895,3 +895,15 @@ img { max-width: 100%; display: block; }
   .entrada-btn, .entrada-btn svg, .entrada-card, .entrada-hero-lista li { transition: none; }
   .entrada-btn:hover, .entrada-card:hover, .entrada-hero-lista li:hover { transform: none; }
 }
+
+/* Como acessar — landing Avaliações */
+.entrada-como{width:100%;max-width:1240px;margin:0 auto;padding:0 clamp(18px,4vw,44px) clamp(18px,4vw,44px)}
+.entrada-como h2{font-size:22px;font-weight:850;color:#2E2400;margin-bottom:14px}
+.entrada-passos{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.entrada-passos article{background:#fff;border:1px solid #E8D9A8;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:8px;transition:transform .2s ease}
+.entrada-passos article:hover{transform:translateY(-3px)}
+.entrada-passos b{width:36px;height:36px;display:grid;place-items:center;background:#F2B600;color:#2E2400;border-radius:50%;font-size:16px}
+.entrada-passos strong{color:#2E2400;font-size:15.5px}
+.entrada-passos p{color:var(--ink-2);font-size:13.5px;line-height:1.55}
+@media(max-width:760px){.entrada-passos{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.entrada-passos article{transition:none}.entrada-passos article:hover{transform:none}}
