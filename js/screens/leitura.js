@@ -1518,7 +1518,7 @@ export default function leitura(params) {
         situacao: 'normal',
         imagemRef: null,
         // A conferência acontece aqui, nesta tela: ao tocar em "Confirmar correção" a nota
-        // já nasce confirmada (oficial). O envio ao SIDED+ é outra operação (tela Avaliações).
+        // já nasce confirmada (oficial). O envio ao SIDEGE é outra operação (tela Avaliações).
         revisado: true,
         substituir: st.releitura,
       });

@@ -3,7 +3,7 @@
 
    Cálculo puro (sem DOM, sem rede) a partir do que já está em
    memória/cache: avaliações com questoes.habilidade_bncc,
-   resultados corrigidos e habilidades do planejamento (SIDED+).
+   resultados corrigidos e habilidades do planejamento (SIDEGE).
 
    Regras (as mesmas da correção existente):
    - Questão anulada não entra (nem a favor, nem contra).

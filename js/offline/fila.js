@@ -21,7 +21,7 @@
    - Etapa 6F: 'edicao' (avaliação já existente editada no aparelho). Antes de gravar,
      compara a versão que o professor tinha com a versão atual da nuvem. Se divergirem,
      o item vira 'conflito' e as DUAS versões ficam guardadas até o professor decidir.
-   - Nada aqui fala com o SIDED+.
+   - Nada aqui fala com o SIDEGE.
 
    Status: pendente → sincronizando → sincronizado | erro | conflito
    ============================================================ */
@@ -491,7 +491,7 @@ async function rodarFila(usuarioId, { aoSincronizar }) {
 async function enviarItem(item) {
   if (item.tipo === 'participacao') {
     // Devolve { aplicado, linha }: aplicado=false significa que a nuvem tinha versão mais nova.
-    // Toda mudança zera o "enviado ao SIDED+": reenviar a ausência depois é idempotente.
+    // Toda mudança zera o "enviado ao SIDEGE": reenviar a ausência depois é idempotente.
     return nuvem.gravarParticipacaoSemSobrescrever(item.local, { zerarEnvio: true });
   }
 

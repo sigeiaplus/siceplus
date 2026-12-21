@@ -47,7 +47,7 @@ export default function home() {
         <a class="alert warn" href="#/resultados" style="text-decoration:none">
           ${icon('alert', 17)}
           <span><span class="strong">${resumo.pendentes} correção(ões) aguardando revisão.</span>
-          Confirme antes de enviar a nota ao SIDED+.</span>
+          Confirme antes de enviar a nota ao SIDEGE.</span>
         </a>` : ''}
 
       <div class="quick">

@@ -52,7 +52,7 @@ const vazio = () => ({
   turma_disciplinas: [],
   alunos: [],
   avaliacoes: [],
-  // Habilidades do planejamento (SIDED+), por vínculo turma × disciplina.
+  // Habilidades do planejamento (SIDEGE), por vínculo turma × disciplina.
   habilidades: [],
   // Divisões do período letivo (trimestres/bimestres) da escola, vindas do planejamento.
   divisoes: [],
@@ -215,7 +215,7 @@ export async function iniciar() {
           habilidades = copia?.db?.habilidades || [];
         }
       }
-      // Divisões do período letivo (mesma origem do SIDED+): o seletor de trimestre
+      // Divisões do período letivo (mesma origem do SIDEGE): o seletor de trimestre
       // passa a listar o que a escola cadastrou, em vez de uma lista fixa de 1..3.
       let divisoes = [];
       let falhaDivisoes = null;
@@ -456,7 +456,7 @@ export function urlLogin() { return CONFIG.loginUrl; }
 
 const PERFIS_PERMITIDOS = ['professor', 'admin', 'diretor', 'especialista', 'secretaria'];
 
-/** Login próprio do SIGEIA AVALIAÇÕES com as mesmas credenciais do SIGEIA+/SIDED+. */
+/** Login próprio do SIGEIA AVALIAÇÕES com as mesmas credenciais do SIGEIA+/SIDEGE. */
 export async function entrar(identificador, senha) {
   const login = String(identificador || '').trim();
   if (!login || !senha) return { ok: false, erro: 'Preencha o acesso e a senha.' };
@@ -566,7 +566,7 @@ export function habilidades() { return db.habilidades || []; }
 /** Motivo legível quando a última leitura das habilidades falhou (null quando tudo certo). */
 export function erroDeHabilidades() { return erroHabilidadesMsg; }
 
-/* ---------------- Divisões do período letivo (SIDED+) ---------------- */
+/* ---------------- Divisões do período letivo (SIDEGE) ---------------- */
 
 /** Divisões (trimestres/bimestres) cadastradas para as turmas do professor. */
 export function divisoes() { return db.divisoes || []; }
@@ -576,7 +576,7 @@ export function erroDeDivisoes() { return erroDivisoesMsg; }
 
 /**
  * A divisão escolhida (gravada em `trimestre` como `ordem_divisao`) pode ser usada?
- * Vale qualquer divisão do planejamento do SIDED+, inclusive a recuperação final (ordem 4) —
+ * Vale qualquer divisão do planejamento do SIDEGE, inclusive a recuperação final (ordem 4) —
  * não só os três trimestres. Sem a lista carregada, aceita 1..12 (limite da coluna).
  */
 export function divisaoValida(valor) {
@@ -848,7 +848,7 @@ export async function salvarAvaliacao(dados) {
       lancar_sided: !!dados.lancar_sided,
       turmas_ids: dados.aplicacoes.map((a) => a.turma_id),
       ...(recursos.prazo && dados.prazo_correcao ? { prazo_correcao: dados.prazo_correcao } : {}),
-      // Depois de enviar notas, o trimestre não muda: a avaliação espelhada no SIDED+ já foi criada nele.
+      // Depois de enviar notas, o trimestre não muda: a avaliação espelhada no SIDEGE já foi criada nele.
       ...(recursos.trimestre && dados.trimestre && !travado ? { trimestre: Number(dados.trimestre) } : {}),
       ...(recursos.faixas ? { faixa_verde: Number(dados.faixas.verde), faixa_amarela: Number(dados.faixas.amarelo) } : {}),
     };
@@ -924,7 +924,7 @@ export async function salvarAvaliacao(dados) {
       // Versão que o professor tinha nas mãos; se a nuvem divergir, nada é sobrescrito.
       base_versao: nuvem.impressaoDaAvaliacao(av, av.questoes),
       trimestre_travado: travado,
-      // Notas já enviadas ao SIDED+: nenhuma questão é apagada (preserva vínculos e notas).
+      // Notas já enviadas ao SIDEGE: nenhuma questão é apagada (preserva vínculos e notas).
       remover_questoes: !travado,
       local: localEditada,
     });
@@ -1130,7 +1130,7 @@ export async function salvarResultado({
     situacao,
     status: recursos.status || recursos.situacao ? status : 'confirmado',
     revisado_em: recursos.revisado && status === 'confirmado' ? new Date().toISOString() : null,
-    // Gravar/sincronizar nunca mexe no envio ao SIDED+: o que já foi enviado continua marcado.
+    // Gravar/sincronizar nunca mexe no envio ao SIDEGE: o que já foi enviado continua marcado.
     enviado_em: existente?.enviado_em || null,
     origem: 'leitura',
     criado_em: existente?.criado_em || hojeISO(),
@@ -1226,8 +1226,8 @@ const MSG_AGUARDANDO_ENVIO = 'Este resultado ainda não chegou à nuvem (aguarda
 const aguardandoEnvio = (r) => Boolean(r?.sync) && r.sync !== 'sincronizado';
 
 /**
- * Exclui somente o resultado do SIGEIA AVALIAÇÕES. A nota já enviada ao SIDED+ não é
- * apagada por aqui: notas do SIDED+ podem ter sido editadas pelo professor.
+ * Exclui somente o resultado do SIGEIA AVALIAÇÕES. A nota já enviada ao SIDEGE não é
+ * apagada por aqui: notas do SIDEGE podem ter sido editadas pelo professor.
  */
 export async function excluirResultado(id) {
   const r = db.resultados.find((x) => x.id === id);
@@ -1259,9 +1259,9 @@ export function resumo() {
   return { total: db.resultados.length, confirmados: confirmados.length, pendentes: pendentes.length, media };
 }
 
-/* ---------------- SIDED+ ---------------- */
+/* ---------------- SIDEGE ---------------- */
 
-/** Trimestre não muda depois que alguma nota da avaliação foi enviada ao SIDED+. */
+/** Trimestre não muda depois que alguma nota da avaliação foi enviada ao SIDEGE. */
 export function trimestreTravado(av) {
   return !!av && db.resultados.some((r) => r.avaliacao_id === av.id && r.enviado_em);
 }
@@ -1272,12 +1272,12 @@ export async function definirTrimestre(avaliacaoId, trimestre) {
   const tri = Number(trimestre);
   if (!av) return { ok: false, erro: 'Avaliação não encontrada.' };
   if (avaliacaoPendente(av)) return { ok: false, erro: av.sync === 'conflito' ? MSG_AVALIACAO_EM_CONFLITO : MSG_AVALIACAO_PENDENTE };
-  if (!divisaoValida(tri)) return { ok: false, erro: 'Escolha uma divisão cadastrada no SIDED+.' };
+  if (!divisaoValida(tri)) return { ok: false, erro: 'Escolha uma divisão cadastrada no SIDEGE.' };
   if (!recursos.trimestre) {
     return { ok: false, erro: 'A coluna trimestre ainda não existe em sicep_avaliacoes. Execute a migração SQL antes.' };
   }
   if (trimestreTravado(av)) {
-    return { ok: false, erro: 'Já há notas enviadas ao SIDED+ desta avaliação; o trimestre não pode mais ser alterado aqui.' };
+    return { ok: false, erro: 'Já há notas enviadas ao SIDEGE desta avaliação; o trimestre não pode mais ser alterado aqui.' };
   }
   try {
     await nuvem.api(`sicep_avaliacoes?id=eq.${av.id}`, { method: 'PATCH', body: JSON.stringify({ trimestre: tri }) });
@@ -1293,7 +1293,7 @@ export async function definirTrimestre(avaliacaoId, trimestre) {
 export function pendentesDeEnvio(avaliacaoId, turmaId) {
   const idsAlunos = new Set(db.alunos.filter((a) => a.turma_id === turmaId).map((a) => a.id));
   return resultadosDaAvaliacao(avaliacaoId, turmaId)
-    // Resultado ainda na fila de sincronização não existe na nuvem: não vai ao SIDED+ antes disso.
+    // Resultado ainda na fila de sincronização não existe na nuvem: não vai ao SIDEGE antes disso.
     .filter((r) => r.status === 'confirmado' && r.nota != null && !r.enviado_em && idsAlunos.has(r.aluno_id) && !aguardandoEnvio(r));
 }
 
@@ -1302,7 +1302,7 @@ export function jaEnviados(avaliacaoId, turmaId) {
 }
 
 /**
- * Envia ao SIDED+ as notas confirmadas e ainda não enviadas de uma avaliação em uma turma.
+ * Envia ao SIDEGE as notas confirmadas e ainda não enviadas de uma avaliação em uma turma.
  * O trimestre vem da própria avaliação (definido na criação). `resultadoIds` restringe o envio
  * (usado para tentar de novo só o que falhou).
  *
@@ -1314,13 +1314,13 @@ export async function enviarAoSided(avaliacaoId, turmaId, resultadoIds = null) {
   const apl = aplicacaoDe(av, turmaId);
   if (!av || !apl) return { ok: false, erro: 'Avaliação/turma não encontrada.' };
   if (avaliacaoPendente(av)) return { ok: false, erro: av.sync === 'conflito' ? MSG_AVALIACAO_EM_CONFLITO : MSG_AVALIACAO_PENDENTE };
-  if (!av.lancar_sided) return { ok: false, erro: 'Esta avaliação não está marcada para lançar no SIDED+.' };
+  if (!av.lancar_sided) return { ok: false, erro: 'Esta avaliação não está marcada para lançar no SIDEGE.' };
   if (!divisaoValida(av.trimestre)) {
     return { ok: false, erro: 'Esta avaliação não tem divisão definida. Defina a divisão antes de enviar.' };
   }
-  // Notas só vão ao SIDED+ com conexão: sem internet nada é enviado nem marcado como enviado.
+  // Notas só vão ao SIDEGE com conexão: sem internet nada é enviado nem marcado como enviado.
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return { ok: false, erro: 'Sem conexão com a internet. O envio ao SIDED+ só é feito online.' };
+    return { ok: false, erro: 'Sem conexão com a internet. O envio ao SIDEGE só é feito online.' };
   }
 
   const pedidos = resultadoIds ? new Set(resultadoIds) : null;
@@ -1335,7 +1335,7 @@ export async function enviarAoSided(avaliacaoId, turmaId, resultadoIds = null) {
     trimestre: Number(av.trimestre),
   });
   const itemDe = (x) => ({ aluno_id: x.aluno_id, nota: x.nota, situacao: x.situacao });
-  const MSG_CONFLITO = 'Já existe no SIDED+ uma nota diferente para este aluno. Ela não foi sobrescrita; confira no SIDED+.';
+  const MSG_CONFLITO = 'Já existe no SIDEGE uma nota diferente para este aluno. Ela não foi sobrescrita; confira no SIDEGE.';
 
   const enviadosIds = [];
   const falhas = [];
@@ -1356,7 +1356,7 @@ export async function enviarAoSided(avaliacaoId, turmaId, resultadoIds = null) {
     lista.forEach((x) => {
       if (ok.has(x.aluno_id)) enviadosIds.push(x.id);
       else if (r.conflitos.includes(x.aluno_id)) falhas.push({ resultado_id: x.id, aluno_id: x.aluno_id, erro: MSG_CONFLITO });
-      else falhas.push({ resultado_id: x.id, aluno_id: x.aluno_id, erro: 'Não foi gravada no SIDED+.' });
+      else falhas.push({ resultado_id: x.id, aluno_id: x.aluno_id, erro: 'Não foi gravada no SIDEGE.' });
     });
   } else {
     for (const x of lista) {
@@ -1368,7 +1368,7 @@ export async function enviarAoSided(avaliacaoId, turmaId, resultadoIds = null) {
         });
         ultimoSided = um.sided_avaliacao_id;
         if (um.enviadosAlunos.includes(x.aluno_id)) enviadosIds.push(x.id);
-        else falhas.push({ resultado_id: x.id, aluno_id: x.aluno_id, erro: um.conflitos.includes(x.aluno_id) ? MSG_CONFLITO : 'Não foi gravada no SIDED+.' });
+        else falhas.push({ resultado_id: x.id, aluno_id: x.aluno_id, erro: um.conflitos.includes(x.aluno_id) ? MSG_CONFLITO : 'Não foi gravada no SIDEGE.' });
       } catch (e) {
         falhas.push({ resultado_id: x.id, aluno_id: x.aluno_id, erro: e.message || 'Falha ao enviar.' });
         if (!navigator.onLine) {
@@ -1393,14 +1393,14 @@ export async function enviarAoSided(avaliacaoId, turmaId, resultadoIds = null) {
         });
       } catch (e) {
         console.warn('[SIGEIA AVALIAÇÕES] enviado_sided_em:', e.message);
-        aviso = 'As notas foram gravadas no SIDED+, mas não consegui registrar o envio no SIGEIA AVALIAÇÕES. Ao recarregar elas podem voltar como pendentes; reenviar é seguro (não duplica).';
+        aviso = 'As notas foram gravadas no SIDEGE, mas não consegui registrar o envio no SIGEIA AVALIAÇÕES. Ao recarregar elas podem voltar como pendentes; reenviar é seguro (não duplica).';
       }
     } else {
-      aviso = 'As notas foram gravadas no SIDED+, mas o banco ainda não tem a coluna enviado_sided_em: o estado de envio não fica salvo depois de recarregar.';
+      aviso = 'As notas foram gravadas no SIDEGE, mas o banco ainda não tem a coluna enviado_sided_em: o estado de envio não fica salvo depois de recarregar.';
     }
     apl.sided_avaliacao_id = ultimoSided;
     const alvoAv = db.avaliacoes.find((x) => x.id === av.id);
-    // Instrumento com várias turmas tem UMA avaliação por turma no SIDED+.
+    // Instrumento com várias turmas tem UMA avaliação por turma no SIDEGE.
     // Um id único no instrumento apontaria todas as turmas para a mesma avaliação.
     if (alvoAv && (alvoAv.turmas_ids || []).length <= 1) alvoAv.sided_avaliacao_id = ultimoSided;
   }
@@ -1489,7 +1489,7 @@ export async function definirParticipacao({ avaliacao: av, aplicacao: apl, aluno
     situacao,
     atualizado_em: agora,
     atualizado_por: usuarioId,
-    enviado_em: null, // mudou a situação: o que foi enviado ao SIDED+ deixa de valer como "enviado"
+    enviado_em: null, // mudou a situação: o que foi enviado ao SIDEGE deixa de valer como "enviado"
   };
   const anterior = atual ? { ...atual } : null;
   const aplicarNaMemoria = (linha) => {
@@ -1550,7 +1550,7 @@ export async function definirParticipacao({ avaliacao: av, aplicacao: apl, aluno
   };
 }
 
-/** Ausências já gravadas na nuvem e ainda não enviadas ao SIDED+. */
+/** Ausências já gravadas na nuvem e ainda não enviadas ao SIDEGE. */
 export function ausenciasParaEnviar(avaliacaoId, turmaId) {
   const idsAlunos = new Set(alunosDaTurma(turmaId).map((a) => a.id));
   return db.participacoes.filter((p) => p.avaliacao_id === avaliacaoId && p.turma_id === turmaId
@@ -1564,17 +1564,17 @@ export function ausenciasEnviadas(avaliacaoId, turmaId) {
 }
 
 /**
- * Envia ao SIDED+ as AUSÊNCIAS confirmadas (notas.ausente = true e notas.nao_realizado = true, sem nota). Só com internet e só
- * quando o professor pede. PENDENTE e PRESENTE nunca são enviados. Nota já lançada no SIDED+ não é tocada.
+ * Envia ao SIDEGE as AUSÊNCIAS confirmadas (notas.ausente = true e notas.nao_realizado = true, sem nota). Só com internet e só
+ * quando o professor pede. PENDENTE e PRESENTE nunca são enviados. Nota já lançada no SIDEGE não é tocada.
  */
 export async function enviarAusenciasAoSided(avaliacaoId, turmaId) {
   const av = avaliacao(avaliacaoId);
   const apl = aplicacaoDe(av, turmaId);
   if (!av || !apl) return { ok: false, erro: 'Avaliação/turma não encontrada.' };
   if (avaliacaoPendente(av)) return { ok: false, erro: av.sync === 'conflito' ? MSG_AVALIACAO_EM_CONFLITO : MSG_AVALIACAO_PENDENTE };
-  if (!av.lancar_sided) return { ok: false, erro: 'Esta avaliação não está marcada para lançar no SIDED+.' };
+  if (!av.lancar_sided) return { ok: false, erro: 'Esta avaliação não está marcada para lançar no SIDEGE.' };
   if (!divisaoValida(av.trimestre)) return { ok: false, erro: 'Esta avaliação não tem divisão definida. Defina a divisão antes de enviar.' };
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, erro: 'Sem conexão com a internet. O envio ao SIDED+ só é feito online.' };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, erro: 'Sem conexão com a internet. O envio ao SIDEGE só é feito online.' };
 
   const lista = ausenciasParaEnviar(av.id, turmaId);
   if (!lista.length) return { ok: false, erro: 'Nenhuma ausência aguardando envio.' };
@@ -1590,15 +1590,15 @@ export async function enviarAusenciasAoSided(avaliacaoId, turmaId) {
       items: lista.map((p) => ({ aluno_id: p.aluno_id, nota: null, situacao: 'ausente', nao_realizado: true })),
     });
   } catch (e) {
-    return { ok: false, erro: 'Falha ao enviar as ausências ao SIDED+: ' + (e?.message || e) };
+    return { ok: false, erro: 'Falha ao enviar as ausências ao SIDEGE: ' + (e?.message || e) };
   }
 
   const enviadosAlunos = new Set(r.enviadosAlunos);
   const falhas = lista.filter((p) => !enviadosAlunos.has(p.aluno_id)).map((p) => ({
     aluno_id: p.aluno_id,
     erro: r.conflitos.includes(p.aluno_id)
-      ? 'Já existe nota lançada no SIDED+ para este aluno. Não foi sobrescrita.'
-      : 'Não foi gravada no SIDED+.',
+      ? 'Já existe nota lançada no SIDEGE para este aluno. Não foi sobrescrita.'
+      : 'Não foi gravada no SIDEGE.',
   }));
   const enviadas = lista.filter((p) => enviadosAlunos.has(p.aluno_id));
 
@@ -1612,7 +1612,7 @@ export async function enviarAusenciasAoSided(avaliacaoId, turmaId) {
         { method: 'PATCH', body: JSON.stringify({ enviado_sided_em: agora }) }
       );
     } catch (e) {
-      aviso = 'As ausências foram gravadas no SIDED+, mas não consegui registrar o envio no SIGEIA AVALIAÇÕES. Reenviar é seguro (não duplica).';
+      aviso = 'As ausências foram gravadas no SIDEGE, mas não consegui registrar o envio no SIGEIA AVALIAÇÕES. Reenviar é seguro (não duplica).';
     }
     apl.sided_avaliacao_id = r.sided_avaliacao_id;
     const alvoAv = db.avaliacoes.find((x) => x.id === av.id);
@@ -2182,7 +2182,7 @@ export async function descartarItemDaFila(seq) {
  * Resolve um conflito de edição (6F): o professor escolhe qual versão manter.
  * 'local'  -> a versão deste aparelho é enviada (com as duas versões já preservadas até aqui).
  * 'nuvem'  -> a versão da nuvem prevalece; a edição local guardada é descartada.
- * Nunca altera resultados nem notas já enviadas ao SIDED+.
+ * Nunca altera resultados nem notas já enviadas ao SIDEGE.
  */
 export async function resolverConflitoDaAvaliacao(avaliacaoId, escolha) {
   const uid = db.sessao?.usuario_id;

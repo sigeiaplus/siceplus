@@ -12,10 +12,10 @@ import {
  *   Aqui NÃO há segunda confirmação: o professor só confere, relê ou exclui.
  *   Leitura antiga ainda não confirmada aparece como "Não confirmada" e não entra
  *   em médias nem no envio; para torná-la oficial, basta RELER e confirmar na leitura.
- * - O ENVIO ao SIDED+ NÃO é feito aqui: fica somente na tela da Avaliação
+ * - O ENVIO ao SIDEGE NÃO é feito aqui: fica somente na tela da Avaliação
  *   (que usa o trimestre definido na criação). Aqui só se consulta o estado.
  * - Reler volta ao fluxo da câmera (QR do caderno → cartão) sem duplicar registro.
- * - Excluir pede confirmação e não apaga a nota já lançada no SIDED+.
+ * - Excluir pede confirmação e não apaga a nota já lançada no SIDEGE.
  */
 // Avaliação e turma escolhidas valem enquanto o app estiver aberto (sobrevivem a ir e voltar da
 // releitura). Recarregar a página é sessão nova e pergunta de novo; "Redefinir filtro" também.
@@ -80,7 +80,7 @@ export default function resultados() {
           <span class="res-meta">${esc([turma?.nome, disc?.nome, fmtData(r.criado_em)].filter(Boolean).join(' · '))}</span>
           <span class="res-badges">
             ${ok ? badge('Confirmado', 'ok') : badge('Não confirmada', 'warn')}
-            ${r.enviado_em ? badge('Enviado ao SIDED+', 'y') : ''}
+            ${r.enviado_em ? badge('Enviado ao SIDEGE', 'y') : ''}
             ${syncResultadoBadge(r.sync)}
             ${situacaoBadge(r.situacao)}
           </span>
@@ -122,7 +122,7 @@ export default function resultados() {
       const r = store.resultados().find((x) => x.id === [...st.sel][0]);
       if (!r) return;
       if (r.enviado_em && !window.confirm(
-        'Esta nota já foi enviada ao SIDED+.\n\nA nova leitura altera só o resultado no SIGEIA AVALIAÇÕES; a nota no SIDED+ não será modificada.\n\nReler o cartão?'
+        'Esta nota já foi enviada ao SIDEGE.\n\nA nova leitura altera só o resultado no SIGEIA AVALIAÇÕES; a nota no SIDEGE não será modificada.\n\nReler o cartão?'
       )) return;
       location.hash = `#/leitura/${r.avaliacao_id}/${r.aluno_id}`;
     });
@@ -139,7 +139,7 @@ export default function resultados() {
         nomes,
         '',
         enviadas
-          ? `${enviadas === alvos.length ? 'Estas notas já foram' : `${enviadas} já foram`} enviada(s) ao SIDED+. A exclusão aqui NÃO apaga a nota lançada lá.`
+          ? `${enviadas === alvos.length ? 'Estas notas já foram' : `${enviadas} já foram`} enviada(s) ao SIDEGE. A exclusão aqui NÃO apaga a nota lançada lá.`
           : 'Os cartões precisarão ser lidos novamente para gerar outras notas.',
         'Não há como desfazer.',
       ].join('\n');
@@ -252,7 +252,7 @@ export default function resultados() {
       <div class="page-head res-head-page">
         <span class="eyebrow">Resultados</span>
         <h1>Notas e desempenho</h1>
-        <p>Selecione os alunos para reler ou excluir. O envio ao SIDED+ é feito na tela da <a href="#/avaliacoes">Avaliação</a>. Veja também o <a href="#/desempenho">desempenho por habilidade</a>.</p>
+        <p>Selecione os alunos para reler ou excluir. O envio ao SIDEGE é feito na tela da <a href="#/avaliacoes">Avaliação</a>. Veja também o <a href="#/desempenho">desempenho por habilidade</a>.</p>
       </div>
 
       <div class="card row between wrap" style="gap:10px;align-items:center">

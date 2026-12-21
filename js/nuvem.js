@@ -1,7 +1,7 @@
 /* ============================================================
    SIGEIA AVALIAÇÕES · Cliente Supabase (REST/PostgREST)
    ------------------------------------------------------------
-   Mesmo padrão usado pelo SIDED+ (api(path, options)).
+   Mesmo padrão usado pelo SIDEGE (api(path, options)).
 
    Mapeamento conferido no banco real:
    - sicep_avaliacoes.professor_id  -> users(id)
@@ -38,8 +38,8 @@ async function api(path, opcoes = {}) {
   return corpo;
 }
 
-/* ---------------- Autenticação (mesmas credenciais do SIGEIA+/SIDED+) ----------------
-   O SIDED+ autentica pela função buscar_usuario_login(login, senha), que aceita
+/* ---------------- Autenticação (mesmas credenciais do SIGEIA+/SIDEGE) ----------------
+   O SIDEGE autentica pela função buscar_usuario_login(login, senha), que aceita
    login, e-mail ou CPF. O SIGEIA AVALIAÇÕES usa exatamente a mesma função e a mesma tabela
    users — não existe cadastro nem senha própria do SIGEIA AVALIAÇÕES.
    ------------------------------------------------------------------------------ */
@@ -60,7 +60,7 @@ export async function login(identificador, senha) {
 }
 
 /**
- * O SIDED+ guarda o professor em sessionStorage.prof_data.
+ * O SIDEGE guarda o professor em sessionStorage.prof_data.
  * O SIGEIA AVALIAÇÕES resolve o mesmo vínculo a partir do usuário autenticado:
  * users.login / users.cpf / users.nome -> professores.id_login / cpf / nome.
  */
@@ -104,7 +104,7 @@ export async function cpfMascarado(professorId) {
   }
 }
 
-/* ---------------- Sessão do SIGEIA+/SIDED+ ---------------- */
+/* ---------------- Sessão do SIGEIA+/SIDEGE ---------------- */
 
 export function sessaoRemota() {
   try {
@@ -193,9 +193,9 @@ export async function carregarContexto() {
   };
 }
 
-/* ---------------- Divisões do período letivo (mesmo caminho do SIDED+) ----------------
+/* ---------------- Divisões do período letivo (mesmo caminho do SIDEGE) ----------------
    O "trimestre" de uma avaliação não é uma lista fixa de 1 a 3: vem do planejamento
-   da escola, como em avaliações e aulas do SIDED+:
+   da escola, como em avaliações e aulas do SIDEGE:
      turma → periodo_letivo_id → matrizes_curriculares (mesma escola + período)
            → parametro_id → parametro_divisoes → divisoes
    `ordem_divisao` é o número gravado em sicep_avaliacoes.trimestre.
@@ -267,7 +267,7 @@ async function divisoesDoContexto(escolaId, periodoId) {
           tipo: d?.tipo || null,
           recuperacao: !!d?.recuperacao_final,
           valor: pd.valor_divisao != null ? Number(pd.valor_divisao) : null,
-          // As datas do parâmetro são as que o SIDED+ usa (a divisão pode ter cadastro antigo).
+          // As datas do parâmetro são as que o SIDEGE usa (a divisão pode ter cadastro antigo).
           data_inicio: pd.data_inicio || d?.data_inicio || null,
           data_fim: pd.data_fim || d?.data_fim || null,
         });
@@ -282,7 +282,7 @@ async function divisoesDoContexto(escolaId, periodoId) {
     console.warn('[SIGEIA AVALIAÇÕES] divisões indisponíveis:', e.message);
     resultado = {
       divisoes: [],
-      erro: 'Não foi possível carregar as divisões do período letivo no SIDED+.',
+      erro: 'Não foi possível carregar as divisões do período letivo no SIDEGE.',
     };
   }
 
@@ -291,7 +291,7 @@ async function divisoesDoContexto(escolaId, periodoId) {
 }
 
 /**
- * Divisões (trimestres/bimestres) das turmas do professor, do mesmo jeito que o SIDED+
+ * Divisões (trimestres/bimestres) das turmas do professor, do mesmo jeito que o SIDEGE
  * em avaliações e aulas. Deduplica por `ordem_divisao`: a mesma ordem pode existir em
  * parâmetros de escolas/períodos diferentes.
  * @returns {Promise<{divisoes: object[], erro: string|null}>}
@@ -323,7 +323,7 @@ export async function carregarDivisoes(turmas, escolaPadraoId = null) {
   }
 
   // Turma sem período letivo/matriz (ou escola sem divisões): usa a escola da sessão,
-  // que é a mesma que o SIDED+ usa para o professor.
+  // que é a mesma que o SIDEGE usa para o professor.
   if (!porOrdem.size && escolaPadraoId) {
     const periodoId = await periodoAtivoDaEscola(escolaPadraoId);
     if (periodoId) juntar(await divisoesDoContexto(escolaPadraoId, periodoId));
@@ -372,7 +372,7 @@ export async function detectarRecursos() {
     teste('sicep_resultados?select=enviado_sided_em', 'enviado'),
     teste('sicep_avaliacoes?select=trimestre', 'trimestre'),
     teste('sicep_questoes?select=habilidade_bncc', 'habilidade_bncc'),
-    // Etapa 4B: habilidades do planejamento (SIDED+). Sem tabela/RLS, o recurso fica desligado.
+    // Etapa 4B: habilidades do planejamento (SIDEGE). Sem tabela/RLS, o recurso fica desligado.
     teste('habilidades_planejamento?select=codigo', 'habilidades'),
     // Controle de presença/ausência/pendência: só liga quando a tabela existe no banco.
     teste('sicep_participacao?select=id,situacao,atualizado_em,enviado_sided_em', 'participacao'),
@@ -480,7 +480,7 @@ export function normalizarCodigos(valor) {
 }
 
 /**
- * Habilidades cadastradas no planejamento (SIDED+) para os vínculos turma × disciplina.
+ * Habilidades cadastradas no planejamento (SIDEGE) para os vínculos turma × disciplina.
  * O trimestre de cada habilidade vem da `ordem_divisao` em `parametro_divisoes`
  * (1..3 = trimestres; 4 = recuperação final). Sem essa informação, tenta o nome da divisão.
  * Lança erro com `codigo = 'HABILIDADES_INDISPONIVEIS'` quando a leitura falha (RLS, tabela ausente…).
@@ -897,7 +897,7 @@ export async function lerAvaliacaoDaNuvem(avaliacaoId) {
  * - Antes de gravar, lê a versão da nuvem e compara com `base_versao` (a que o professor
  *   tinha quando editou). Se mudou e não foi pedido `forcar`, lança erro `CONFLITO` trazendo
  *   a versão do servidor: nada é sobrescrito e as duas versões ficam disponíveis.
- * - `trimestre_travado`: notas já enviadas ao SIDED+; o trimestre não é alterado.
+ * - `trimestre_travado`: notas já enviadas ao SIDEGE; o trimestre não é alterado.
  * - `remover_questoes: false`: notas já enviadas; nenhuma questão é apagada (preserva vínculos).
  * - Questões mantêm o id e os vínculos: só mudam os campos; números novos são inseridos com
  *   id estável gerado no aparelho (repetir não duplica).
@@ -1104,7 +1104,7 @@ export async function salvarResultado(registro) {
  *   atualiza essa mesma linha, só se algum campo mudou;
  * - não existe: cria via salvarResultado (6C), que também barra um segundo
  *   resultado do mesmo aluno/avaliação/turma com outro id (RESULTADO_DUPLICADO).
- * Nunca toca em enviado_sided_em: o que já foi ao SIDED+ continua marcado.
+ * Nunca toca em enviado_sided_em: o que já foi ao SIDEGE continua marcado.
  */
 export async function gravarResultadoIdempotente(registro) {
   if (!registro?.id) throw new Error('Resultado sem id: não dá para gravar de forma idempotente.');
@@ -1211,10 +1211,10 @@ export async function registrarScan({ resultado_id, imagem_url, respostas_detect
   });
 }
 
-/* ---------------- Integração SIDED+ ---------------- */
+/* ---------------- Integração SIDEGE ---------------- */
 
 /**
- * A avaliação do SIDED+ pertence a UMA turma (avaliacoes.turma_id).
+ * A avaliação do SIDEGE pertence a UMA turma (avaliacoes.turma_id).
  * Um instrumento do SIGEIA AVALIAÇÕES pode valer para várias turmas, portanto o vínculo
  * é por turma — nunca um id único no instrumento (era isso que fazia o envio
  * de uma turma cair na avaliação/turma da primeira e criava registros repetidos).
@@ -1244,7 +1244,7 @@ async function sidedEquivalente({ turmaId, nome, pontos, trimestre }) {
 }
 
 /**
- * Garante a avaliação espelhada no SIDED+ para ESTA turma e grava as notas em
+ * Garante a avaliação espelhada no SIDEGE para ESTA turma e grava as notas em
  * `notas` (upsert em avaliacao_id, aluno_id).
  *
  * Regras conferidas no banco:
@@ -1255,7 +1255,7 @@ async function sidedEquivalente({ turmaId, nome, pontos, trimestre }) {
  * - Ausência/abstenção: notas.ausente / notas.nao_realizado.
  */
 export async function enviarNotasSided({ avaliacaoSicep, turma, turmaDisciplinaId, professorId, trimestre, items }) {
-  if (!turma?.id) throw new Error('Turma não identificada para o envio ao SIDED+.');
+  if (!turma?.id) throw new Error('Turma não identificada para o envio ao SIDEGE.');
 
   const nome = String(avaliacaoSicep.titulo || '').trim();
   const pontos = Number(avaliacaoSicep.valor_total) || 0;
@@ -1282,12 +1282,12 @@ export async function enviarNotasSided({ avaliacaoSicep, turma, turmaDisciplinaI
         observacoes: 'Registrada pelo SIGEIA AVALIAÇÕES',
       }),
     }) || [];
-    if (!nova?.id) throw new Error('O SIDED+ não devolveu a avaliação criada.');
+    if (!nova?.id) throw new Error('O SIDEGE não devolveu a avaliação criada.');
     sided = nova;
     criada = true;
   }
 
-  // Proteção: nota que já existe no SIDED+ com valor DIFERENTE não é sobrescrita
+  // Proteção: nota que já existe no SIDEGE com valor DIFERENTE não é sobrescrita
   // (o professor pode ter editado lá, ou o resultado foi excluído e relido aqui).
   // Nota igual não precisa ser gravada de novo; conta como enviada.
   const conflitos = [];

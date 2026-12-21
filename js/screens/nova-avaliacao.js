@@ -69,7 +69,7 @@ export default function novaAvaliacao(params) {
   const turmasDisponiveis = store.turmasDoProfessor(sessao.professor_id);
   const letras = () => store.ALTERNATIVAS.slice(0, Number(st.num_alternativas));
 
-  /** Divisões do período letivo (SIDED+), quantas a escola cadastrar. Sem configuração, mantém 1º–3º. */
+  /** Divisões do período letivo (SIDEGE), quantas a escola cadastrar. Sem configuração, mantém 1º–3º. */
   function opcoesDivisao() {
     // Lista tudo o que a escola cadastrou, inclusive 4º/5º período e recuperação final.
     const lista = store.divisoes() || [];
@@ -139,7 +139,7 @@ export default function novaAvaliacao(params) {
       if (!st.data_aplicacao) return 'Informe a data de aplicação.';
       const divisoes = opcoesDivisao().map((d) => d.valor);
       if (st.integra_sided && store.tem('trimestre') && !divisoes.includes(String(st.trimestre))) {
-        return 'Escolha a divisão (trimestre) da avaliação: ela será usada no envio ao SIDED+.';
+        return 'Escolha a divisão (trimestre) da avaliação: ela será usada no envio ao SIDEGE.';
       }
       const v = Number(st.valor_total);
       if (!(v > 0)) return 'Informe um valor total maior que zero.';
@@ -310,12 +310,12 @@ export default function novaAvaliacao(params) {
               ${opcoesDivisao().map((d) => `<option value="${esc(d.valor)}" ${d.valor === String(st.trimestre) ? 'selected' : ''}>${esc(d.rotulo)}${d.vigencia ? ` · ${esc(d.vigencia)}` : ''}</option>`).join('')}
             </select>
             <span class="hint">${avEdicao && store.trimestreTravado(avEdicao)
-              ? 'Já há notas enviadas ao SIDED+ desta avaliação; a divisão não pode mais ser alterada.'
-              : `Divisões cadastradas no planejamento da escola (SIDED+), usadas no envio ao SIDED+.${store.erroDeDivisoes() ? ' Não foi possível carregar as divisões agora: usando 1º–3º trimestre.' : ''}`}</span>
+              ? 'Já há notas enviadas ao SIDEGE desta avaliação; a divisão não pode mais ser alterada.'
+              : `Divisões cadastradas no planejamento da escola (SIDEGE), usadas no envio ao SIDEGE.${store.erroDeDivisoes() ? ' Não foi possível carregar as divisões agora: usando 1º–3º trimestre.' : ''}`}</span>
           </div>` : `
           <div class="alert y">${icon('info', 16)}
             <span>O trimestre depende da coluna <span class="mono xs">trimestre</span> em
-            <span class="mono xs">sicep_avaliacoes</span>, que ainda não existe no banco. Sem ela não é possível enviar notas ao SIDED+.</span>
+            <span class="mono xs">sicep_avaliacoes</span>, que ainda não existe no banco. Sem ela não é possível enviar notas ao SIDEGE.</span>
           </div>`}
 
           ${store.tem('prazo') ? `
@@ -349,7 +349,7 @@ export default function novaAvaliacao(params) {
           <label class="row" style="gap:10px;padding:6px 0;cursor:pointer">
             <input type="checkbox" data-campo="integra_sided" ${st.integra_sided ? 'checked' : ''} style="width:18px;height:18px;accent-color:#F2B600" />
             <span>
-              <span class="strong small">Registrar nota no SIDED+</span>
+              <span class="strong small">Registrar nota no SIDEGE</span>
               <span class="xs muted" style="display:block">Depois da correção confirmada, a nota é enviada ao diário.</span>
             </span>
           </label>
@@ -441,7 +441,7 @@ export default function novaAvaliacao(params) {
           <div><span class="k">Questões</span><span class="v">${st.questoes.length} · ${st.num_alternativas} alternativas</span></div>
           <div><span class="k">Habilidades</span><span class="v">${st.questoes.filter((q) => (q.habilidades || []).length).length} questão(ões) com habilidade</span></div>
           ${store.tem('faixas') ? `<div><span class="k">Faixas</span><span class="v">verde ≥ ${st.faixa_verde}% · amarelo ≥ ${st.faixa_amarelo}%</span></div>` : ''}
-          <div><span class="k">SIDED+</span><span class="v">${st.integra_sided ? 'Nota será registrada' : 'Não integra'}</span></div>
+          <div><span class="k">SIDEGE</span><span class="v">${st.integra_sided ? 'Nota será registrada' : 'Não integra'}</span></div>
         </div>
 
         <div style="overflow-x:auto">

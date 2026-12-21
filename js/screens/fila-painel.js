@@ -138,7 +138,7 @@ export function abrirPainelFila() {
             </tbody>
           </table>
         </div>
-        <p class="xs muted">A versão que você não escolher será descartada. Notas já enviadas ao SIDED+ não são alteradas.</p>
+        <p class="xs muted">A versão que você não escolher será descartada. Notas já enviadas ao SIDEGE não são alteradas.</p>
         <div class="btn-group">
           <button class="btn btn-outline" type="button" data-fechar ${ocupado ? 'disabled' : ''}>Cancelar</button>
           <button class="btn btn-outline" type="button" data-nuvem ${ocupado ? 'disabled' : ''}>${icon('cloud', 15)} Manter da nuvem</button>

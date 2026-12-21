@@ -89,7 +89,7 @@ export default function avaliacaoDetalhe(params) {
 
         ${av.lancar_sided ? `
           <div style="margin-top:16px">
-            <h3 style="margin:0 0 6px;font-size:15px">Envio ao SIDED+</h3>
+            <h3 style="margin:0 0 6px;font-size:15px">Envio ao SIDEGE</h3>
             <div class="kv-list">
               <div><span class="k">Avaliação</span><span class="v">${esc(av.titulo)}</span></div>
               <div><span class="k">Turma · Disciplina</span><span class="v">${esc(t?.nome || '—')} · ${esc(disc?.nome || '—')}</span></div>
@@ -124,7 +124,7 @@ export default function avaliacaoDetalhe(params) {
     const t = store.turma(turmaId);
     const disc = store.disciplina(apl.disciplina_id);
 
-    const back = el('<div class="modal-back"><div class="modal res-modal" role="dialog" aria-modal="true" aria-label="Enviar notas ao SIDED+"></div></div>');
+    const back = el('<div class="modal-back"><div class="modal res-modal" role="dialog" aria-modal="true" aria-label="Enviar notas ao SIDEGE"></div></div>');
     const caixa = back.querySelector('.modal');
     document.body.append(back);
 
@@ -154,7 +154,7 @@ export default function avaliacaoDetalhe(params) {
       caixa.innerHTML = `
         <div class="row between" style="align-items:flex-start">
           <div>
-            <h2 style="margin:0">Enviar notas ao SIDED+</h2>
+            <h2 style="margin:0">Enviar notas ao SIDEGE</h2>
             <p class="xs muted" style="margin:2px 0 0">Confira o que será enviado. Só entram notas confirmadas na leitura e ainda não enviadas.</p>
           </div>
           <button class="cf-btn dark" type="button" data-fechar aria-label="Fechar" ${enviando ? 'disabled' : ''}>${icon('close', 18)}</button>
@@ -176,7 +176,7 @@ export default function avaliacaoDetalhe(params) {
         <div class="btn-group">
           <button class="btn btn-outline" type="button" data-fechar ${enviando ? 'disabled' : ''}>Cancelar</button>
           <button class="btn btn-primary" type="button" data-enviar ${n && !enviando ? '' : 'disabled'}>
-            ${icon('cloud', 16)} ${enviando ? 'Enviando…' : `ENVIAR ${n} NOTA${n === 1 ? '' : 'S'} AO SIDED+`}
+            ${icon('cloud', 16)} ${enviando ? 'Enviando…' : `ENVIAR ${n} NOTA${n === 1 ? '' : 'S'} AO SIDEGE`}
           </button>
         </div>`;
       caixa.querySelectorAll('[data-fechar]').forEach((b) => b.addEventListener('click', fechar));
@@ -249,7 +249,7 @@ export default function avaliacaoDetalhe(params) {
           ${statusAvaliacao(av.status)}
           ${syncAvaliacaoBadge(av.sync)}
           ${prazoChip(prazo)}
-          ${av.lancar_sided ? '<span class="badge y">Integra SIDED+</span>' : '<span class="badge">Somente SIGEIA AVALIAÇÕES</span>'}
+          ${av.lancar_sided ? '<span class="badge y">Integra SIDEGE</span>' : '<span class="badge">Somente SIGEIA AVALIAÇÕES</span>'}
         </div>
       </div>
 
@@ -275,7 +275,7 @@ export default function avaliacaoDetalhe(params) {
 
         ${av.lancar_sided && !av.trimestre ? (store.tem('trimestre') ? `
           <div class="alert warn" style="margin-top:12px">${icon('info', 16)}
-            <span>Esta avaliação não tem trimestre registrado. Escolha o correto para liberar o envio ao SIDED+.</span>
+            <span>Esta avaliação não tem trimestre registrado. Escolha o correto para liberar o envio ao SIDEGE.</span>
           </div>
           <div class="row wrap" style="margin-top:8px;gap:8px;align-items:flex-end">
             <div class="field" style="max-width:150px">
@@ -296,7 +296,7 @@ export default function avaliacaoDetalhe(params) {
           <div class="alert err" style="margin-top:12px">${icon('alert', 16)}
             <span><strong>Conflito de versões.</strong> Esta avaliação foi alterada na nuvem depois do início da sua edição.
             As duas versões estão guardadas: sua versão neste aparelho e a versão da nuvem. Escolha qual manter.
-            Nenhuma nota já enviada ao SIDED+ será alterada.</span>
+            Nenhuma nota já enviada ao SIDEGE será alterada.</span>
           </div>
           <div class="row wrap" style="margin-top:8px;gap:8px">
             <button class="btn btn-primary btn-sm" type="button" data-conflito-local>${icon('check', 14)} Manter minha versão</button>
@@ -368,7 +368,7 @@ export default function avaliacaoDetalhe(params) {
       b.addEventListener('click', async () => {
         const manterLocal = b.hasAttribute('data-conflito-local');
         const aviso = manterLocal
-          ? 'Manter a SUA versão?\n\nA versão da nuvem será substituída pela edição deste aparelho. Notas já enviadas ao SIDED+ não são alteradas.'
+          ? 'Manter a SUA versão?\n\nA versão da nuvem será substituída pela edição deste aparelho. Notas já enviadas ao SIDEGE não são alteradas.'
           : 'Manter a versão da NUVEM?\n\nA edição feita neste aparelho será descartada. A avaliação e as questões da nuvem continuam como estão.';
         if (!window.confirm(aviso)) return;
         b.disabled = true;

@@ -130,10 +130,10 @@ export default function chamada(params) {
 
       ${a.lancar_sided && (aEnviar.length || enviadas.length) ? `
         <section class="card">
-          <h3 class="part-tit">Faltas no SIDED+</h3>
+          <h3 class="part-tit">Faltas no SIDEGE</h3>
           <p class="xs muted" style="margin:0 0 8px">${aEnviar.length} aguardando envio · ${enviadas.length} enviada(s). Vão como AUSENTE e NÃO REALIZADO, sem nota.</p>
           <button class="btn btn-outline btn-sm" type="button" data-enviar ${aEnviar.length && triOk ? '' : 'disabled'}>
-            ${icon('cloud', 14)} Enviar ${aEnviar.length} falta(s) ao SIDED+
+            ${icon('cloud', 14)} Enviar ${aEnviar.length} falta(s) ao SIDEGE
           </button>
           ${triOk ? '' : '<p class="xs muted" style="margin-top:6px">Defina o trimestre da avaliação para liberar o envio.</p>'}
         </section>` : ''}`;
@@ -193,12 +193,12 @@ export default function chamada(params) {
     const e = ev.target.closest('[data-enviar]');
     if (e && turmaSel) {
       const n = store.ausenciasParaEnviar(a.id, turmaSel).length;
-      if (!window.confirm(`Enviar ${n} falta(s) ao SIDED+?\n\nElas vão marcadas como AUSENTE e NÃO REALIZADO, sem nota. Nota já lançada no SIDED+ não é alterada.`)) return;
+      if (!window.confirm(`Enviar ${n} falta(s) ao SIDEGE?\n\nElas vão marcadas como AUSENTE e NÃO REALIZADO, sem nota. Nota já lançada no SIDEGE não é alterada.`)) return;
       e.disabled = true;
       const r = await store.enviarAusenciasAoSided(a.id, turmaSel);
       if (r.erro && !Array.isArray(r.falhas)) toast(r.erro, 'err');
       else if (r.falhas.length) toast(`${r.enviados} enviada(s). ${r.falhas.length} com problema: ${r.falhas[0].erro}`, 'err');
-      else toast(r.aviso || `${r.enviados} falta(s) enviada(s) ao SIDED+.`, r.aviso ? 'err' : 'ok');
+      else toast(r.aviso || `${r.enviados} falta(s) enviada(s) ao SIDEGE.`, r.aviso ? 'err' : 'ok');
       pintar();
     }
   });

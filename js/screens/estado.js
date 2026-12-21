@@ -54,7 +54,7 @@ export default function estadoScreen(estado, detalhe) {
           ${cfg.acao?.retry ? `<button class="btn btn-primary btn-block" type="button" data-retry>${cfg.acao.rotulo}</button>` : ''}
         </div>
 
-        <p class="xs muted center" style="margin-top:14px">SIGEIA AVALIAÇÕES · integrado ao SIDED+</p>
+        <p class="xs muted center" style="margin-top:14px">SIGEIA AVALIAÇÕES · integrado ao SIDEGE</p>
       </div>
     </div>
   `);
