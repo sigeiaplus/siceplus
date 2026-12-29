@@ -107,7 +107,7 @@ function shell(hash, conteudo, titulo) {
 
   const sidenav = el(`<aside class="sidenav">
     <div class="brand">
-      <span class="mark"><img src="assets/icons/icon.svg" alt="" /></span>
+      <span class="mark"><img src="assets/icons/icon.svg?v=azul-verde-20261229" alt="" /></span>
       <span>
         <span class="brand-name">SIGEIA AVALIAÇÕES</span>
         <span class="brand-sub">Correção de provas</span>
@@ -129,7 +129,7 @@ function shell(hash, conteudo, titulo) {
   const main = el(`<div class="app-main">
     <header class="appbar">
       <div class="brand">
-        <span class="mark"><img src="assets/icons/icon.svg" alt="" /></span>
+        <span class="mark"><img src="assets/icons/icon.svg?v=azul-verde-20261229" alt="" /></span>
         <span>
           <span class="brand-name">SIGEIA AVALIAÇÕES</span>
           <span class="brand-sub">${esc(titulo || '')}</span>

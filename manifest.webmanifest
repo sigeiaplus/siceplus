@@ -8,22 +8,22 @@
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#F7F8FA",
-  "theme_color": "#F2B600",
+  "theme_color": "#0C326F",
   "icons": [
     {
-      "src": "assets/icons/icon.svg",
+      "src": "assets/icons/icon.svg?v=azul-verde-20261229",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "assets/icons/icon-256.png",
+      "src": "assets/icons/icon-256.png?v=azul-verde-20261229",
       "sizes": "256x256",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "assets/icons/icon-256.png",
+      "src": "assets/icons/icon-256.png?v=azul-verde-20261229",
       "sizes": "256x256",
       "type": "image/png",
       "purpose": "maskable"

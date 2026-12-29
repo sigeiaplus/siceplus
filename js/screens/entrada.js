@@ -20,7 +20,7 @@ export default function entrada() {
       <header class="entrada-topo">
         <div class="entrada-topo-inner">
           <span class="entrada-topo-marca">
-            <img src="assets/icons/icon.svg" alt="" width="38" height="38" />
+            <img src="assets/icons/icon.svg?v=azul-verde-20261229" alt="" width="38" height="38" />
             <span><strong>SIGEIA AVALIAÇÕES</strong><small>Correção de provas por cartão de respostas</small></span>
           </span>
           <nav class="entrada-nav" aria-label="Navegação da página">
