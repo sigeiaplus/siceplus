@@ -1,1 +1,4 @@
 .patch
+teste/
+.server.log
+*.log

@@ -12,7 +12,7 @@
   --y-400: #F6C93F;
   --y-500: #F2B600; /* institucional */
   --y-600: #D69D00;
-  --y-700: #A57A00;
+  --y-700: #7A5C00; /* amarelo escuro p/ texto: contraste >= 4,5:1 no branco */
   --y-ink: #2E2400;
 
   /* Neutros */
@@ -26,7 +26,7 @@
 
   /* Semânticos */
   --ok: #157F45;      --ok-bg: #EAF7EF;   --ok-line: #BFE4CD;
-  --warn: #A57A00;    --warn-bg: #FEF6D8; --warn-line: #F0DCA2;
+  --warn: #7A5C00; /* texto de aviso legivel (>= 4,5:1) */    --warn-bg: #FEF6D8; --warn-line: #F0DCA2;
   --err: #B3261E;     --err-bg: #FCEEEC;  --err-line: #F2C9C4;
 
   /* Forma */
@@ -53,7 +53,7 @@ html, body, a, button, input, select, textarea, label, [role="tab"], summary {
   -webkit-tap-highlight-color: transparent;
 }
 :focus:not(:focus-visible) { outline: none; }
-:focus-visible { outline: 3px solid var(--y-300); outline-offset: 1px; }
+:focus-visible { outline: 3px solid var(--y-700); outline-offset: 1px; }
 
 body {
   margin: 0;
@@ -197,7 +197,7 @@ img { max-width: 100%; display: block; }
 }
 .bottomnav .nav-link svg { width: 23px; height: 23px; }
 .bottomnav .nav-link.active { color: var(--y-700); }
-.bottomnav .nav-link.active svg { color: var(--y-600); }
+.bottomnav .nav-link.active svg { color: var(--y-700); }
 .bottomnav .nav-link.active::before {
   content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
   width: 26px; height: 3px;
@@ -253,7 +253,7 @@ img { max-width: 100%; display: block; }
   -webkit-tap-highlight-color: transparent;
 }
 .btn:active { transform: translateY(.5px); }
-.btn:focus-visible { outline: 3px solid var(--y-300); outline-offset: 1px; }
+.btn:focus-visible { outline: 3px solid var(--y-700); outline-offset: 1px; }
 .btn[disabled] { opacity: .5; cursor: not-allowed; }
 
 .btn-primary { background: var(--y-500); color: var(--y-ink); border-color: var(--y-500); box-shadow: 0 1px 0 rgba(0,0,0,.04); }
@@ -614,7 +614,7 @@ img { max-width: 100%; display: block; }
   .sidenav .nav-link { padding: 10px 10px; min-height: 42px; font-size: 13.5px; font-weight: 600; }
   .sidenav .nav-link:hover { background: #F6F7F9; }
   .sidenav .nav-link.active { background: var(--y-100); color: var(--y-700); }
-  .sidenav .nav-link.active svg { color: var(--y-600); }
+  .sidenav .nav-link.active svg { color: var(--y-700); }
   .sidenav .nav-foot { margin-top: auto; padding: 10px 8px 0; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--ink-3); }
 
   .app-main { grid-column: 2; }
@@ -744,7 +744,7 @@ img { max-width: 100%; display: block; }
 .entrada-topo-marca small{font-size:11.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .entrada-nav{display:flex;align-items:center;gap:26px}
 .entrada-nav>a{color:#5C4500;text-decoration:none;font-size:14px;font-weight:700}
-.entrada-nav>a:hover{color:#A57A00}
+.entrada-nav>a:hover{color:#7A5C00}
 .entrada-hero{background:linear-gradient(150deg,#F6C93F 0%,#F2B600 58%,#D69D00 100%);color:#2E2400;flex:none}
 .entrada-hero-inner{max-width:1180px;margin:0 auto;padding:clamp(48px,7vw,84px) clamp(18px,4vw,32px);display:grid;grid-template-columns:1.15fr .85fr;gap:44px;align-items:center}
 .entrada-eyebrow{display:inline-block;background:#2E2400;color:#F2B600;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;padding:7px 14px;border-radius:999px;margin-bottom:22px}
@@ -758,7 +758,7 @@ img { max-width: 100%; display: block; }
 .entrada-btn:hover{transform:translateY(-2px);box-shadow:0 6px 0 #A57A00}
 .entrada-btn:hover svg{transform:translate(2px,-2px)}
 .entrada-btn:active{transform:translateY(2px);box-shadow:0 1px 0 #A57A00}
-.entrada-btn:focus-visible{outline:3px solid #A57A00;outline-offset:3px}
+.entrada-btn:focus-visible{outline:3px solid #7A5C00;outline-offset:3px}
 .entrada-btn-nav{padding:11px 20px;font-size:13.5px}
 .entrada-btn-ghost{padding:15px 26px;border:2px solid #A57A00;border-radius:12px;color:#2E2400;font-weight:800;font-size:15px;text-decoration:none}
 .entrada-btn-ghost:hover{border-color:#2E2400}
@@ -770,20 +770,20 @@ img { max-width: 100%; display: block; }
 .entrada-painel-head span{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#7A5C00;background:#FEF6D8;border:1px solid #F0DCA2;padding:5px 10px;border-radius:999px}
 .entrada-painel ul{list-style:none;margin:0;padding:0}
 .entrada-painel li{display:flex;align-items:center;gap:14px;padding:13px 0;border-top:1px solid #F0DCA2}
-.entrada-painel .ic{width:42px;height:42px;flex:none;display:grid;place-items:center;background:#FFFBEB;border:1px solid #F0DCA2;border-radius:11px;color:#A57A00}
+.entrada-painel .ic{width:42px;height:42px;flex:none;display:grid;place-items:center;background:#FFFBEB;border:1px solid #F0DCA2;border-radius:11px;color:#7A5C00}
 .entrada-painel .ic svg{width:22px;height:22px}
 .entrada-painel li div{display:flex;flex-direction:column;line-height:1.3}
 .entrada-painel strong{font-size:15px;font-weight:800;color:#2E2400}
 .entrada-painel small{font-size:12.5px;color:var(--ink-3)}
 .entrada-block{width:100%;max-width:1180px;margin:0 auto;padding:64px clamp(18px,4vw,32px) 8px}
 .entrada-section-head{max-width:720px;margin-bottom:34px}
-.entrada-kicker{font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#A57A00}
+.entrada-kicker{font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#7A5C00}
 .entrada-section-head h2{font-size:clamp(26px,3.4vw,36px);line-height:1.15;font-weight:850;color:#2E2400;margin:10px 0}
 .entrada-section-head p{color:var(--ink-2);font-size:16px;line-height:1.65}
 .entrada-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
 .entrada-card{background:#FFFFFF;border:1px solid #E8D9A8;border-top:4px solid #F0DCA2;border-radius:16px;padding:28px 24px;display:flex;flex-direction:column;gap:9px;transition:transform .2s ease,border-color .2s ease}
 .entrada-card:hover{transform:translateY(-5px);border-color:#F2B600;border-top-color:#F2B600}
-.entrada-card-icone{width:52px;height:52px;display:grid;place-items:center;background:#FEF6D8;color:#A57A00;border-radius:14px}
+.entrada-card-icone{width:52px;height:52px;display:grid;place-items:center;background:#FEF6D8;color:#7A5C00;border-radius:14px}
 .entrada-card-icone svg{width:26px;height:26px}
 .entrada-card h3{font-size:17px;font-weight:850;color:#2E2400}
 .entrada-card p{font-size:14.5px;line-height:1.6;color:var(--ink-2)}

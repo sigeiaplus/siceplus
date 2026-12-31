@@ -28,7 +28,7 @@ const SHELL = [
   './js/leitor/leitor.js',
   './js/leitor/omr.js',
   './js/leitor/cartao-svg.js',
-  './js/screens/login.js',
+  './js/screens/entrada.js',
   './js/screens/estado.js',
   './js/screens/home.js',
   './js/screens/avaliacoes.js',

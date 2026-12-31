@@ -145,6 +145,7 @@ export default function leitura(params) {
       </div>
       <!-- Avisos flutuam num bloco próprio, perto dos botões: aparecer ou sumir NÃO mexe na moldura. -->
       <div class="cf-pilha">
+        <p class="cf-privacidade">A foto do cartão é lida neste aparelho; só o resultado é salvo e enviado à escola. Fotografe só o cartão, sem pessoas ou outros documentos. <a href="/coleta-de-dados.html" target="_blank" rel="noopener">Saiba mais</a></p>
         <div class="cf-status" data-cf-status></div>
         <div class="cf-aviso" data-cf-aviso hidden></div>
         <div class="cf-escolha" data-cf-escolha hidden></div>
